@@ -518,143 +518,147 @@ function ReportResultModal({
           </button>
         </div>
 
-        <div className="admin-reports-summary">
-          <article className="admin-stat-card">
-            <h3>Prodané</h3>
-            <p className="admin-stat-value">{report.summary.sold}</p>
-          </article>
-          <article className="admin-stat-card">
-            <h3>Uplatněné</h3>
-            <p className="admin-stat-value">{report.summary.redeemed}</p>
-          </article>
-          <article className="admin-stat-card">
-            <h3>Obrat</h3>
-            <p className="admin-stat-value">
-              {formatCzk(report.summary.revenueCzk)}
-            </p>
-          </article>
-        </div>
-
-        <div className="admin-reports-aggregate">
-          <div className="admin-reports-preview-head">
-            <h3>Dělení dle DPH</h3>
-            <p>Nové VOUCHY + legacy dočerpávání</p>
+        <div className="admin-reports-modal-body">
+          <div className="admin-reports-summary">
+            <article className="admin-stat-card">
+              <h3>Prodané</h3>
+              <p className="admin-stat-value">{report.summary.sold}</p>
+            </article>
+            <article className="admin-stat-card">
+              <h3>Uplatněné</h3>
+              <p className="admin-stat-value">{report.summary.redeemed}</p>
+            </article>
+            <article className="admin-stat-card">
+              <h3>Obrat</h3>
+              <p className="admin-stat-value">
+                {formatCzk(report.summary.revenueCzk)}
+              </p>
+            </article>
           </div>
-          <div className="admin-reports-table-wrap">
-            <table className="admin-reports-table">
-              <thead>
-                <tr>
-                  <th>Sekce</th>
-                  <th>Položka</th>
-                  <th>Počet</th>
-                  <th>Částka</th>
-                </tr>
-              </thead>
-              <tbody>
-                {dphRows.map((row) => (
-                  <tr key={`${row.section}-${row.metric}`}>
-                    <td>{row.section}</td>
-                    <td>{row.metric}</td>
-                    <td>{row.count}</td>
-                    <td>{formatCzk(row.amountCzk)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
 
-        {(report.staffRows?.length ?? 0) > 0 ? (
           <div className="admin-reports-aggregate">
             <div className="admin-reports-preview-head">
-              <h3>Podle uživatele</h3>
-              <p>Ruční vystavení a uplatnění ve zvoleném období</p>
+              <h3>Dělení dle DPH</h3>
+              <p>Nové VOUCHY + legacy dočerpávání</p>
             </div>
             <div className="admin-reports-table-wrap">
               <table className="admin-reports-table">
                 <thead>
                   <tr>
-                    <th>Uživatel</th>
-                    <th>Role</th>
-                    <th>Vystaveno</th>
-                    <th>Uplatněno</th>
+                    <th>Sekce</th>
+                    <th>Položka</th>
+                    <th>Počet</th>
+                    <th>Částka</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(report.staffRows ?? []).map((row) => (
-                    <tr key={row.id}>
-                      <td>{row.name}</td>
-                      <td>{row.roleLabel}</td>
-                      <td>{row.issued}</td>
-                      <td>{row.redeemed}</td>
+                  {dphRows.map((row) => (
+                    <tr key={`${row.section}-${row.metric}`}>
+                      <td>{row.section}</td>
+                      <td>{row.metric}</td>
+                      <td>{row.count}</td>
+                      <td>{formatCzk(row.amountCzk)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </div>
-        ) : null}
 
-        <div className="admin-reports-preview">
-          <div className="admin-reports-preview-head">
-            <h3>Náhled poukazů</h3>
-            <p>
-              {report.vouchers.length} záznamů · kompletní seznam ve stahování
-            </p>
-          </div>
-          <div className="admin-reports-table-wrap admin-reports-preview-scroll">
-            <table className="admin-reports-table">
-              <thead>
-                <tr>
-                  <th>Kód</th>
-                  <th>Varianta</th>
-                  <th>DPH</th>
-                  <th>Stav</th>
-                  <th>Vystavil</th>
-                  <th>Uplatnil</th>
-                  <th>Částka</th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.vouchers.map((row) => (
-                  <tr key={`${row.code}-${row.soldAt}-${row.variantId}`}>
-                    <td>{row.code}</td>
-                    <td>{row.variantName}</td>
-                    <td>{row.vatLabel}</td>
-                    <td>{row.status}</td>
-                    <td>{row.issuedByName || "—"}</td>
-                    <td>{row.redeemedByName || "—"}</td>
-                    <td>{formatCzk(row.amountCzk)}</td>
+          {(report.staffRows?.length ?? 0) > 0 ? (
+            <div className="admin-reports-aggregate">
+              <div className="admin-reports-preview-head">
+                <h3>Podle uživatele</h3>
+                <p>Ruční vystavení a uplatnění ve zvoleném období</p>
+              </div>
+              <div className="admin-reports-table-wrap">
+                <table className="admin-reports-table">
+                  <thead>
+                    <tr>
+                      <th>Uživatel</th>
+                      <th>Role</th>
+                      <th>Vystaveno</th>
+                      <th>Uplatněno</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(report.staffRows ?? []).map((row) => (
+                      <tr key={row.id}>
+                        <td>{row.name}</td>
+                        <td>{row.roleLabel}</td>
+                        <td>{row.issued}</td>
+                        <td>{row.redeemed}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="admin-reports-preview">
+            <div className="admin-reports-preview-head">
+              <h3>Náhled poukazů</h3>
+              <p>
+                {report.vouchers.length} záznamů · kompletní seznam ve stahování
+              </p>
+            </div>
+            <div className="admin-reports-table-wrap admin-reports-preview-scroll">
+              <table className="admin-reports-table">
+                <thead>
+                  <tr>
+                    <th>Kód</th>
+                    <th>Varianta</th>
+                    <th>DPH</th>
+                    <th>Stav</th>
+                    <th>Vystavil</th>
+                    <th>Uplatnil</th>
+                    <th>Částka</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {report.vouchers.map((row) => (
+                    <tr key={`${row.code}-${row.soldAt}-${row.variantId}`}>
+                      <td>{row.code}</td>
+                      <td>{row.variantName}</td>
+                      <td>{row.vatLabel}</td>
+                      <td>{row.status}</td>
+                      <td>{row.issuedByName || "—"}</td>
+                      <td>{row.redeemedByName || "—"}</td>
+                      <td>{formatCzk(row.amountCzk)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
 
-        <div className="admin-reports-download admin-reports-download-split">
-          <button type="button" className="admin-outline-btn" onClick={onBack}>
-            Zpět
-          </button>
-          <div className="admin-reports-download-right">
-            <button
-              type="button"
-              className="admin-outline-btn"
-              onClick={() => downloadReportCsv(report)}
-            >
-              Stáhnout CSV
+        <div className="admin-reports-modal-footer">
+          <div className="admin-reports-download admin-reports-download-split">
+            <button type="button" className="admin-outline-btn" onClick={onBack}>
+              Zpět
             </button>
-            <button
-              type="button"
-              className="admin-outline-btn"
-              onClick={() => {
-                void downloadReportExcel(report).catch(() => {
-                  window.alert("Excel se nepodařilo stáhnout. Zkus to znovu.");
-                });
-              }}
-            >
-              Stáhnout Excel
-            </button>
+            <div className="admin-reports-download-right">
+              <button
+                type="button"
+                className="admin-outline-btn"
+                onClick={() => downloadReportCsv(report)}
+              >
+                Stáhnout CSV
+              </button>
+              <button
+                type="button"
+                className="admin-outline-btn"
+                onClick={() => {
+                  void downloadReportExcel(report).catch(() => {
+                    window.alert("Excel se nepodařilo stáhnout. Zkus to znovu.");
+                  });
+                }}
+              >
+                Stáhnout Excel
+              </button>
+            </div>
           </div>
         </div>
       </div>
