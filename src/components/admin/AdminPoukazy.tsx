@@ -344,7 +344,7 @@ export function AdminPoukazy() {
         const idx = current.findIndex((row) => row.code === voucher.code);
         const wasVisible = idx !== -1;
         if (wasVisible !== matchesFilter) {
-          voidMicrotask(() => {
+          queueMicrotask(() => {
             setTotal((total) =>
               matchesFilter ? total + 1 : Math.max(0, total - 1),
             );
