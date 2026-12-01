@@ -1246,6 +1246,31 @@
   background: color-mix(in srgb, #0f766e 12%, white);
 }
 
+.admin-status.is-attention {
+  color: #dc2626;
+  background: color-mix(in srgb, #dc2626 16%, white);
+  box-shadow: 0 0 0 1px color-mix(in srgb, #dc2626 28%, transparent);
+  animation: admin-status-attention-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes admin-status-attention-pulse {
+  0%,
+  100% {
+    background: color-mix(in srgb, #dc2626 16%, white);
+    box-shadow: 0 0 0 1px color-mix(in srgb, #dc2626 24%, transparent);
+  }
+  50% {
+    background: color-mix(in srgb, #dc2626 28%, white);
+    box-shadow: 0 0 0 2px color-mix(in srgb, #dc2626 40%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-status.is-attention {
+    animation: none;
+  }
+}
+
 .admin-status.is-redeemed {
   color: var(--admin-muted);
   background: color-mix(in srgb, #6b6b6b 14%, white);
@@ -1480,6 +1505,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.45rem;
   height: 2.35rem;
   /* Maison Neue ink sedí vysoko — silnější nudge než u obecných controlů */
   padding: 0.22em 1rem 0;
@@ -1512,6 +1538,57 @@
   background: var(--admin-accent);
   border-color: var(--admin-accent);
   color: var(--admin-accent-fg);
+}
+
+.admin-filter-chip-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  box-sizing: border-box;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  color: #dc2626;
+  background: color-mix(in srgb, #dc2626 16%, white);
+  box-shadow: 0 0 0 1px color-mix(in srgb, #dc2626 28%, transparent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  /* Chip má asymetrický padding kvůli Maison Neue — badge jinak sedí níž */
+  transform: translateY(-0.12em);
+  animation: admin-status-attention-pulse 1.6s ease-in-out infinite;
+}
+
+.admin-filter-chip.is-active .admin-filter-chip-count {
+  color: #dc2626;
+  background: color-mix(in srgb, #dc2626 16%, white);
+  box-shadow: 0 0 0 1px color-mix(in srgb, #dc2626 28%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-filter-chip-count {
+    animation: none;
+  }
+}
+
+.admin-poukazy-mobile-filter-actions .admin-analytika-filter-btn {
+  position: relative;
+}
+
+.admin-poukazy-mobile-filter-actions .admin-filter-chip-count {
+  position: absolute;
+  top: -0.35rem;
+  right: -0.35rem;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.3rem;
+  transform: none;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, #dc2626 28%, transparent),
+    0 0 0 2px var(--admin-bg, #fff);
 }
 
 .admin-poukazy-head-main {

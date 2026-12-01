@@ -1,5 +1,10 @@
 import ExcelJS from "exceljs";
-import { shopLineLabel, type VoucherReport } from "@/lib/voucher-reports";
+import {
+  computeVatBreakdownFromLabel,
+  reportShopLabel,
+  shopLineLabel,
+  type VoucherReport,
+} from "@/lib/voucher-reports";
 
 const HEADER_FILL: ExcelJS.Fill = {
   type: "pattern",
@@ -14,6 +19,12 @@ const HEADER_FONT: Partial<ExcelJS.Font> = {
   size: 11,
 };
 
+const TOTAL_FILL: ExcelJS.Fill = {
+  type: "pattern",
+  pattern: "solid",
+  fgColor: { argb: "FFF3F3F3" },
+};
+
 function styleHeaderRow(row: ExcelJS.Row) {
   row.height = 22;
   row.eachCell((cell) => {
@@ -21,6 +32,68 @@ function styleHeaderRow(row: ExcelJS.Row) {
     cell.font = HEADER_FONT;
     cell.alignment = { vertical: "middle", horizontal: "left" };
   });
+}
+
+function styleTotalRow(row: ExcelJS.Row) {
+  row.height = 22;
+  row.eachCell((cell) => {
+    cell.fill = TOTAL_FILL;
+    cell.font = { bold: true, name: "Calibri", size: 11 };
+    cell.alignment = { vertical: "middle" };
+  });
+}
+
+function activityLabel(activity: VoucherReport["activity"]) {
+  if (activity === "issued") return "Jen vystavení";
+  if (activity === "redeemed") return "Jen uplatnění";
+  return "Vystavení i uplatnění";
+}
+
+type ReportMoneyTotals = {
+  count: number;
+  active: number;
+  redeemed: number;
+  expired: number;
+  amountExVatCzk: number;
+  vatAmountCzk: number;
+  amountWithVatCzk: number;
+  incompleteVatCount: number;
+};
+
+function computeReportMoneyTotals(report: VoucherReport): ReportMoneyTotals {
+  let amountExVatCzk = 0;
+  let vatAmountCzk = 0;
+  let amountWithVatCzk = 0;
+  let incompleteVatCount = 0;
+  let active = 0;
+  let redeemed = 0;
+  let expired = 0;
+
+  for (const row of report.vouchers) {
+    if (row.status === "Aktivní") active += 1;
+    else if (row.status === "Uplatněný") redeemed += 1;
+    else if (row.status === "Expirovaný") expired += 1;
+
+    const vat = computeVatBreakdownFromLabel(row.amountCzk, row.vatLabel);
+    amountWithVatCzk += vat.amountWithVatCzk;
+    if (vat.amountExVatCzk == null || vat.vatAmountCzk == null) {
+      incompleteVatCount += 1;
+    } else {
+      amountExVatCzk += vat.amountExVatCzk;
+      vatAmountCzk += vat.vatAmountCzk;
+    }
+  }
+
+  return {
+    count: report.vouchers.length,
+    active,
+    redeemed,
+    expired,
+    amountExVatCzk,
+    vatAmountCzk,
+    amountWithVatCzk,
+    incompleteVatCount,
+  };
 }
 
 function cellDisplayLength(value: ExcelJS.CellValue | undefined): number {
@@ -54,18 +127,80 @@ function cellDisplayLength(value: ExcelJS.CellValue | undefined): number {
 
 function autofitColumns(
   sheet: ExcelJS.Worksheet,
-  minWidth = 10,
-  maxWidth = 48,
+  options?: { minWidth?: number; maxWidth?: number; lastRow?: number },
 ) {
+  const minWidth = options?.minWidth ?? 10;
+  const maxWidth = options?.maxWidth ?? 28;
+  const lastRow = options?.lastRow ?? sheet.rowCount;
   sheet.columns.forEach((column, index) => {
     let maxLen = 0;
     const colNumber = index + 1;
     sheet.eachRow({ includeEmpty: false }, (row) => {
+      if (row.number > lastRow) return;
       const cell = row.getCell(colNumber);
       maxLen = Math.max(maxLen, cellDisplayLength(cell.value));
     });
     column.width = Math.min(maxWidth, Math.max(minWidth, maxLen + 2));
   });
+}
+
+function parseSoldAtDate(value: string): Date | string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!match) return value;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  // Poledne UTC, ať Excel/timezone neposune den.
+  return new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+}
+
+function enableAutoFilter(
+  sheet: ExcelJS.Worksheet,
+  options?: { lastDataRow?: number },
+) {
+  if (sheet.columnCount < 1) return;
+  const lastDataRow = options?.lastDataRow ?? sheet.rowCount;
+  if (lastDataRow < 1) return;
+  sheet.autoFilter = {
+    from: { row: 1, column: 1 },
+    to: { row: lastDataRow, column: sheet.columnCount },
+  };
+}
+
+function addSummaryKv(
+  sheet: ExcelJS.Worksheet,
+  label: string,
+  value: ExcelJS.CellValue,
+  opts?: { money?: boolean; bold?: boolean },
+) {
+  const row = sheet.addRow([label, value]);
+  row.getCell(1).font = {
+    bold: Boolean(opts?.bold),
+    name: "Calibri",
+    size: 11,
+  };
+  row.getCell(2).font = {
+    bold: Boolean(opts?.bold),
+    name: "Calibri",
+    size: 11,
+  };
+  if (opts?.money && typeof value === "number") {
+    row.getCell(2).numFmt = '#,##0 "Kč"';
+  }
+  row.getCell(2).alignment = {
+    horizontal: typeof value === "number" ? "right" : "left",
+  };
+  return row;
+}
+
+function setMoneyCell(cell: ExcelJS.Cell, value: number | null) {
+  if (value == null) {
+    cell.value = "";
+    return;
+  }
+  cell.value = value;
+  cell.numFmt = "#,##0";
+  cell.alignment = { horizontal: "right" };
 }
 
 export async function buildVoucherReportWorkbook(
@@ -95,31 +230,74 @@ export async function buildVoucherReportWorkbook(
     { header: "Obchod", key: "shop" },
     { header: "Prodej", key: "soldAt" },
     { header: "Stav", key: "status" },
-    { header: "Částka (Kč)", key: "amount" },
-    { header: "DPH", key: "vat" },
+    { header: "Bez DPH (Kč)", key: "amountExVat" },
+    { header: "DPH (Kč)", key: "vatAmount" },
+    { header: "S DPH (Kč)", key: "amountWithVat" },
+    { header: "Sazba DPH", key: "vat" },
     { header: "Režim", key: "regime" },
     { header: "Vystavil", key: "issuedBy" },
     { header: "Uplatnil", key: "redeemedBy" },
   ];
   styleHeaderRow(vouchersSheet.getRow(1));
 
+  const moneyTotals = computeReportMoneyTotals(report);
+
   for (const row of report.vouchers) {
+    const vat = computeVatBreakdownFromLabel(row.amountCzk, row.vatLabel);
     const excelRow = vouchersSheet.addRow({
       code: row.code,
       variant: row.variantName,
       shop: shopLineLabel(row.shopId),
-      soldAt: row.soldAt,
+      soldAt: parseSoldAtDate(row.soldAt),
       status: row.status,
-      amount: row.amountCzk,
+      amountExVat: vat.amountExVatCzk,
+      vatAmount: vat.vatAmountCzk,
+      amountWithVat: vat.amountWithVatCzk,
       vat: row.vatLabel,
       regime: row.taxRegime === "legacy" ? "Legacy" : "VOUCHY",
       issuedBy: row.issuedByName ?? "",
       redeemedBy: row.redeemedByName ?? "",
     });
-    excelRow.getCell("amount").numFmt = "#,##0";
-    excelRow.getCell("amount").alignment = { horizontal: "right" };
+    excelRow.getCell("soldAt").numFmt = "yyyy-mm-dd";
+    setMoneyCell(excelRow.getCell("amountExVat"), vat.amountExVatCzk);
+    setMoneyCell(excelRow.getCell("vatAmount"), vat.vatAmountCzk);
+    setMoneyCell(excelRow.getCell("amountWithVat"), vat.amountWithVatCzk);
   }
-  autofitColumns(vouchersSheet);
+
+  const vouchersLastDataRow = Math.max(1, vouchersSheet.rowCount);
+  enableAutoFilter(vouchersSheet, { lastDataRow: vouchersLastDataRow });
+  // Šířky jen podle dat — součet / poznámky nesmí roztáhnout sloupce.
+  autofitColumns(vouchersSheet, { lastRow: vouchersLastDataRow, maxWidth: 24 });
+  vouchersSheet.getColumn(1).width = Math.min(vouchersSheet.getColumn(1).width ?? 14, 16);
+  vouchersSheet.getColumn(6).width = 14;
+  vouchersSheet.getColumn(7).width = 12;
+  vouchersSheet.getColumn(8).width = 14;
+
+  // Součet pod filtrem, ať zůstane vidět i po filtrování řádků.
+  vouchersSheet.addRow([]);
+  const vouchersTotalRow = vouchersSheet.addRow([
+    "Součet",
+    `${moneyTotals.count} ks`,
+    "",
+    "",
+    "",
+    moneyTotals.amountExVatCzk,
+    moneyTotals.vatAmountCzk,
+    moneyTotals.amountWithVatCzk,
+  ]);
+  styleTotalRow(vouchersTotalRow);
+  for (const col of [1, 2, 6, 7, 8] as const) {
+    const cell = vouchersTotalRow.getCell(col);
+    cell.fill = TOTAL_FILL;
+    cell.font = { bold: true, name: "Calibri", size: 11 };
+    cell.alignment = {
+      vertical: "middle",
+      horizontal: col >= 6 ? "right" : "left",
+    };
+  }
+  setMoneyCell(vouchersTotalRow.getCell(6), moneyTotals.amountExVatCzk);
+  setMoneyCell(vouchersTotalRow.getCell(7), moneyTotals.vatAmountCzk);
+  setMoneyCell(vouchersTotalRow.getCell(8), moneyTotals.amountWithVatCzk);
 
   const summarySheet = workbook.addWorksheet("Souhrn DPH", {
     views: [{ state: "frozen", ySplit: 1, activeCell: "A2" }],
@@ -145,6 +323,7 @@ export async function buildVoucherReportWorkbook(
     excelRow.getCell("amount").alignment = { horizontal: "right" };
   }
   autofitColumns(summarySheet);
+  enableAutoFilter(summarySheet);
 
   if (Array.isArray(report.staffRows) && report.staffRows.length > 0) {
     const staffSheet = workbook.addWorksheet("Podle uživatele", {
@@ -170,6 +349,71 @@ export async function buildVoucherReportWorkbook(
       excelRow.getCell("redeemed").alignment = { horizontal: "right" };
     }
     autofitColumns(staffSheet);
+    enableAutoFilter(staffSheet);
+  }
+
+  const totalsSheet = workbook.addWorksheet("Součet");
+  totalsSheet.getColumn(1).width = 36;
+  totalsSheet.getColumn(2).width = 28;
+
+  const titleRow = totalsSheet.addRow(["Součet"]);
+  titleRow.getCell(1).font = { bold: true, name: "Calibri", size: 16 };
+  totalsSheet.addRow([]);
+
+  addSummaryKv(totalsSheet, "Období od", report.from);
+  addSummaryKv(totalsSheet, "Období do", report.to);
+  addSummaryKv(totalsSheet, "Obchod", reportShopLabel(report.shop));
+  addSummaryKv(totalsSheet, "Aktivita", activityLabel(report.activity));
+  if (report.userLabel) {
+    addSummaryKv(totalsSheet, "Uživatel", report.userLabel);
+  }
+  totalsSheet.addRow([]);
+
+  addSummaryKv(totalsSheet, "Celkem poukazů", moneyTotals.count, { bold: true });
+  addSummaryKv(totalsSheet, "Aktivní", moneyTotals.active);
+  addSummaryKv(totalsSheet, "Uplatněné", moneyTotals.redeemed);
+  addSummaryKv(totalsSheet, "Expirované", moneyTotals.expired);
+  totalsSheet.addRow([]);
+
+  addSummaryKv(totalsSheet, "Celkem bez DPH", moneyTotals.amountExVatCzk, {
+    money: true,
+    bold: true,
+  });
+  addSummaryKv(totalsSheet, "Celkem DPH", moneyTotals.vatAmountCzk, {
+    money: true,
+    bold: true,
+  });
+  addSummaryKv(totalsSheet, "Celkem s DPH", moneyTotals.amountWithVatCzk, {
+    money: true,
+    bold: true,
+  });
+
+  if (moneyTotals.incompleteVatCount > 0) {
+    totalsSheet.addRow([]);
+    addSummaryKv(
+      totalsSheet,
+      "Poznámka",
+      `U ${moneyTotals.incompleteVatCount} poukazů nelze spočítat DPH (kombinovaná sazba / legacy) — v součtech bez DPH a DPH chybí.`,
+    );
+    totalsSheet.getRow(totalsSheet.rowCount).getCell(2).alignment = {
+      wrapText: true,
+      vertical: "top",
+    };
+    totalsSheet.getRow(totalsSheet.rowCount).height = 42;
+  }
+
+  if (Array.isArray(report.staffRows) && report.staffRows.length > 0) {
+    const issuedTotal = report.staffRows.reduce(
+      (sum, row) => sum + row.issued,
+      0,
+    );
+    const redeemedTotal = report.staffRows.reduce(
+      (sum, row) => sum + row.redeemed,
+      0,
+    );
+    totalsSheet.addRow([]);
+    addSummaryKv(totalsSheet, "Ruční vystavení (staff)", issuedTotal);
+    addSummaryKv(totalsSheet, "Ruční uplatnění (staff)", redeemedTotal);
   }
 
   return workbook.xlsx.writeBuffer();

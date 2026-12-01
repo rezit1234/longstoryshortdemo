@@ -77,6 +77,90 @@ export interface SoldVoucherSource {
 const AMOUNT_VAT_LABEL = "Cenina bez DPH";
 const LEGACY_VAT_LABEL = "Legacy (jiný režim)";
 
+export type VatMoneyBreakdown = {
+  /** Cena s DPH (brutto) — u nás prodejní částka poukazu. */
+  amountWithVatCzk: number;
+  /** Základ daně (netto). Null = nelze spolehlivě spočítat (kombinovaná sazba / legacy). */
+  amountExVatCzk: number | null;
+  /** Částka DPH. Null = nelze spolehlivě spočítat. */
+  vatAmountCzk: number | null;
+};
+
+/**
+ * Spočítá základ a DPH z ceny s DPH podle uloženého labelu sazby.
+ * Funguje pro jednu sazbu a ceniny bez DPH. U kombinované sazby / legacy
+ * vrací null (v labelu chybí rozpad částek).
+ */
+export function computeVatBreakdownFromLabel(
+  amountWithVatCzk: number,
+  vatLabel: string,
+): VatMoneyBreakdown {
+  const label = (vatLabel ?? "").trim();
+  const gross = Math.max(0, Math.round(Number(amountWithVatCzk) || 0));
+
+  if (
+    !label ||
+    label === "-" ||
+    label === AMOUNT_VAT_LABEL ||
+    /bez\s*DPH/i.test(label)
+  ) {
+    return {
+      amountWithVatCzk: gross,
+      amountExVatCzk: gross,
+      vatAmountCzk: 0,
+    };
+  }
+
+  if (label === LEGACY_VAT_LABEL || /legacy/i.test(label)) {
+    return {
+      amountWithVatCzk: gross,
+      amountExVatCzk: null,
+      vatAmountCzk: null,
+    };
+  }
+
+  // Kombinovaná sazba ("12 % + 21 %") — bez rozpadu částek neumíme spočítat.
+  if (label.includes("+")) {
+    return {
+      amountWithVatCzk: gross,
+      amountExVatCzk: null,
+      vatAmountCzk: null,
+    };
+  }
+
+  const match = label.match(/^(\d+(?:[.,]\d+)?)\s*%$/);
+  if (!match) {
+    return {
+      amountWithVatCzk: gross,
+      amountExVatCzk: null,
+      vatAmountCzk: null,
+    };
+  }
+
+  const rate = Number(match[1]!.replace(",", "."));
+  if (!Number.isFinite(rate) || rate < 0) {
+    return {
+      amountWithVatCzk: gross,
+      amountExVatCzk: null,
+      vatAmountCzk: null,
+    };
+  }
+  if (rate === 0) {
+    return {
+      amountWithVatCzk: gross,
+      amountExVatCzk: gross,
+      vatAmountCzk: 0,
+    };
+  }
+
+  const amountExVatCzk = Math.round(gross / (1 + rate / 100));
+  return {
+    amountWithVatCzk: gross,
+    amountExVatCzk,
+    vatAmountCzk: gross - amountExVatCzk,
+  };
+}
+
 function toInputDate(date: Date) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");

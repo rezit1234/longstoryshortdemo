@@ -21,6 +21,7 @@ import { getEnabledShopBrands } from "@/data/shops";
 import { formatCzk } from "@/data/vouchers";
 import type { StaffActivityRow } from "@/lib/admin-staff-activity";
 import {
+  computeVatBreakdownFromLabel,
   reportShopLabel,
   shopLineLabel,
   type ReportActivityFilter,
@@ -153,8 +154,10 @@ function downloadReportCsv(report: VoucherReport) {
     "Obchod",
     "Prodej",
     "Stav",
-    "Částka (Kč)",
-    "DPH",
+    "Bez DPH (Kč)",
+    "DPH (Kč)",
+    "S DPH (Kč)",
+    "Sazba DPH",
     "Režim",
     "Vystavil",
     "Uplatnil",
@@ -163,14 +166,17 @@ function downloadReportCsv(report: VoucherReport) {
   ];
   const lines = [
     header.join(";"),
-    ...report.vouchers.map((row) =>
-      [
+    ...report.vouchers.map((row) => {
+      const vat = computeVatBreakdownFromLabel(row.amountCzk, row.vatLabel);
+      return [
         row.code,
         row.variantName,
         shopLineLabel(row.shopId),
         row.soldAt,
         row.status,
-        String(row.amountCzk),
+        vat.amountExVatCzk == null ? "" : String(vat.amountExVatCzk),
+        vat.vatAmountCzk == null ? "" : String(vat.vatAmountCzk),
+        String(vat.amountWithVatCzk),
         row.vatLabel,
         row.taxRegime === "legacy" ? "Legacy" : "VOUCHY",
         row.issuedByName ?? "",
@@ -179,8 +185,8 @@ function downloadReportCsv(report: VoucherReport) {
         report.to,
       ]
         .map((cell) => `"${cell.replace(/"/g, '""')}"`)
-        .join(";"),
-    ),
+        .join(";");
+    }),
   ];
 
   if ((report.staffRows?.length ?? 0) > 0) {
@@ -609,25 +615,43 @@ function ReportResultModal({
                   <tr>
                     <th>Kód</th>
                     <th>Varianta</th>
-                    <th>DPH</th>
+                    <th>Sazba</th>
                     <th>Stav</th>
                     <th>Vystavil</th>
                     <th>Uplatnil</th>
-                    <th>Částka</th>
+                    <th>Bez DPH</th>
+                    <th>DPH</th>
+                    <th>S DPH</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {report.vouchers.map((row) => (
-                    <tr key={`${row.code}-${row.soldAt}-${row.variantId}`}>
-                      <td>{row.code}</td>
-                      <td>{row.variantName}</td>
-                      <td>{row.vatLabel}</td>
-                      <td>{row.status}</td>
-                      <td>{row.issuedByName || "—"}</td>
-                      <td>{row.redeemedByName || "—"}</td>
-                      <td>{formatCzk(row.amountCzk)}</td>
-                    </tr>
-                  ))}
+                  {report.vouchers.map((row) => {
+                    const vat = computeVatBreakdownFromLabel(
+                      row.amountCzk,
+                      row.vatLabel,
+                    );
+                    return (
+                      <tr key={`${row.code}-${row.soldAt}-${row.variantId}`}>
+                        <td>{row.code}</td>
+                        <td>{row.variantName}</td>
+                        <td>{row.vatLabel}</td>
+                        <td>{row.status}</td>
+                        <td>{row.issuedByName || "—"}</td>
+                        <td>{row.redeemedByName || "—"}</td>
+                        <td>
+                          {vat.amountExVatCzk == null
+                            ? "—"
+                            : formatCzk(vat.amountExVatCzk)}
+                        </td>
+                        <td>
+                          {vat.vatAmountCzk == null
+                            ? "—"
+                            : formatCzk(vat.vatAmountCzk)}
+                        </td>
+                        <td>{formatCzk(vat.amountWithVatCzk)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

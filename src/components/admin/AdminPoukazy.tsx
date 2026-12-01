@@ -11,6 +11,8 @@ import { useAdminVoucherDrawer } from "./AdminVoucherDrawer";
 import { IconExportCsv, IconPlus } from "./icons";
 
 type FilterKey = "all" | AdminSoldVoucher["status"];
+type AttentionStatus = "awaiting_shipment" | "awaiting_pickup";
+type AttentionCounts = Record<AttentionStatus, number>;
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "all", label: "Všechny" },
@@ -22,7 +24,25 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "cancelled", label: "Stornované" },
 ];
 
+const ATTENTION_STATUSES = new Set<AttentionStatus>([
+  "awaiting_shipment",
+  "awaiting_pickup",
+]);
+
+const EMPTY_ATTENTION_COUNTS: AttentionCounts = {
+  awaiting_shipment: 0,
+  awaiting_pickup: 0,
+};
+
 const PAGE_SIZE = 50;
+
+function isAttentionStatus(status: string): status is AttentionStatus {
+  return ATTENTION_STATUSES.has(status as AttentionStatus);
+}
+
+function formatAttentionCount(count: number) {
+  return count > 99 ? "99+" : String(count);
+}
 
 const CSV_HEADERS = [
   "Kód",
@@ -120,10 +140,12 @@ function FilterIcon() {
 
 function PoukazyStatusFiltersModal({
   initialFilter,
+  attentionCounts,
   onClose,
   onSave,
 }: {
   initialFilter: FilterKey;
+  attentionCounts: AttentionCounts;
   onClose: () => void;
   onSave: (filter: FilterKey) => void;
 }) {
@@ -177,10 +199,18 @@ function PoukazyStatusFiltersModal({
             <AdminSelect
               ariaLabel="Vyberte stav poukazů"
               value={draft}
-              options={FILTERS.map((item) => ({
-                value: item.key,
-                label: item.label,
-              }))}
+              options={FILTERS.map((item) => {
+                const count = isAttentionStatus(item.key)
+                  ? attentionCounts[item.key]
+                  : 0;
+                return {
+                  value: item.key,
+                  label:
+                    count > 0
+                      ? `${item.label} (${formatAttentionCount(count)})`
+                      : item.label,
+                };
+              })}
               onChange={(value) => setDraft(value as FilterKey)}
             />
           </div>
@@ -206,6 +236,7 @@ type ListResponse = {
   page?: number;
   pageSize?: number;
   totalPages?: number;
+  attentionCounts?: Partial<AttentionCounts>;
 };
 
 export function AdminPoukazy() {
@@ -221,6 +252,33 @@ export function AdminPoukazy() {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [attentionCounts, setAttentionCounts] = useState<AttentionCounts>(
+    EMPTY_ATTENTION_COUNTS,
+  );
+
+  const applyAttentionCounts = useCallback(
+    (counts: Partial<AttentionCounts> | undefined) => {
+      setAttentionCounts({
+        awaiting_shipment: Math.max(0, counts?.awaiting_shipment ?? 0),
+        awaiting_pickup: Math.max(0, counts?.awaiting_pickup ?? 0),
+      });
+    },
+    [],
+  );
+
+  const refreshAttentionCounts = useCallback(async () => {
+    try {
+      const response = await fetch(
+        "/api/admin/sold-vouchers?page=1&pageSize=1&status=all",
+        { cache: "no-store" },
+      );
+      if (!response.ok) return;
+      const data = (await response.json()) as ListResponse;
+      applyAttentionCounts(data.attentionCounts);
+    } catch {
+      /* ignore */
+    }
+  }, [applyAttentionCounts]);
 
   const loadPage = useCallback(async () => {
     setLoading(true);
@@ -244,6 +302,7 @@ export function AdminPoukazy() {
       setRows(vouchers);
       setTotal(data.total ?? vouchers.length);
       setTotalPages(Math.max(1, data.totalPages ?? 1));
+      applyAttentionCounts(data.attentionCounts);
     } catch {
       setRows([]);
       setTotal(0);
@@ -251,7 +310,7 @@ export function AdminPoukazy() {
     } finally {
       setLoading(false);
     }
-  }, [filter, page]);
+  }, [applyAttentionCounts, filter, page]);
 
   useEffect(() => {
     void loadPage();
@@ -270,6 +329,7 @@ export function AdminPoukazy() {
       }
       setRows((current) => current.filter((row) => row.code !== code));
       setTotal((current) => Math.max(0, current - 1));
+      void refreshAttentionCounts();
     };
     const onUpserted = (event: Event) => {
       const voucher = (
@@ -284,7 +344,7 @@ export function AdminPoukazy() {
         const idx = current.findIndex((row) => row.code === voucher.code);
         const wasVisible = idx !== -1;
         if (wasVisible !== matchesFilter) {
-          queueMicrotask(() => {
+          voidMicrotask(() => {
             setTotal((total) =>
               matchesFilter ? total + 1 : Math.max(0, total - 1),
             );
@@ -300,6 +360,7 @@ export function AdminPoukazy() {
         next[idx] = voucher;
         return next;
       });
+      void refreshAttentionCounts();
     };
     window.addEventListener("admin-sold-voucher-deleted", onDeleted);
     window.addEventListener("admin-sold-voucher-upserted", onUpserted);
@@ -307,12 +368,14 @@ export function AdminPoukazy() {
       window.removeEventListener("admin-sold-voucher-deleted", onDeleted);
       window.removeEventListener("admin-sold-voucher-upserted", onUpserted);
     };
-  }, [filter, loadPage]);
+  }, [filter, loadPage, refreshAttentionCounts]);
 
   const filterLabel =
     FILTERS.find((item) => item.key === filter)?.label ?? "Všechny";
   const fromIdx = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const toIdx = Math.min(page * PAGE_SIZE, total);
+  const attentionTotal =
+    attentionCounts.awaiting_shipment + attentionCounts.awaiting_pickup;
 
   return (
     <div className="admin-poukazy">
@@ -362,10 +425,19 @@ export function AdminPoukazy() {
             type="button"
             className="admin-primary-btn admin-page-head-primary admin-analytika-filter-btn"
             onClick={() => setFiltersOpen(true)}
-            aria-label="Otevřít filtry"
+            aria-label={
+              attentionTotal > 0
+                ? `Otevřít filtry, ${attentionTotal} čeká na akci`
+                : "Otevřít filtry"
+            }
           >
             <FilterIcon />
             <span className="admin-page-head-btn-label">Filtry</span>
+            {attentionTotal > 0 ? (
+              <span className="admin-filter-chip-count" aria-hidden>
+                {formatAttentionCount(attentionTotal)}
+              </span>
+            ) : null}
           </button>
         </div>
       </div>
@@ -375,22 +447,37 @@ export function AdminPoukazy() {
         role="tablist"
         aria-label="Filtrovat poukazy"
       >
-        {FILTERS.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            role="tab"
-            aria-selected={filter === item.key}
-            className={
-              filter === item.key
-                ? "admin-filter-chip is-active"
-                : "admin-filter-chip"
-            }
-            onClick={() => setFilter(item.key)}
-          >
-            {item.label}
-          </button>
-        ))}
+        {FILTERS.map((item) => {
+          const count = isAttentionStatus(item.key)
+            ? attentionCounts[item.key]
+            : 0;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={filter === item.key}
+              aria-label={
+                count > 0
+                  ? `${item.label}, ${count} poukazů`
+                  : item.label
+              }
+              className={
+                filter === item.key
+                  ? "admin-filter-chip is-active"
+                  : "admin-filter-chip"
+              }
+              onClick={() => setFilter(item.key)}
+            >
+              <span>{item.label}</span>
+              {count > 0 ? (
+                <span className="admin-filter-chip-count" aria-hidden>
+                  {formatAttentionCount(count)}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
       </div>
 
       <section className="admin-panel admin-poukazy-panel">
@@ -438,7 +525,13 @@ export function AdminPoukazy() {
                     <td>{row.purchasedAt}</td>
                     <td>{row.validUntil}</td>
                     <td>
-                      <span className={`admin-status is-${row.status}`}>
+                      <span
+                        className={
+                          isAttentionStatus(row.status)
+                            ? `admin-status is-${row.status} is-attention`
+                            : `admin-status is-${row.status}`
+                        }
+                      >
                         {row.statusLabel}
                       </span>
                     </td>
@@ -488,6 +581,7 @@ export function AdminPoukazy() {
       {filtersOpen ? (
         <PoukazyStatusFiltersModal
           initialFilter={filter}
+          attentionCounts={attentionCounts}
           onClose={() => setFiltersOpen(false)}
           onSave={(next) => {
             setFilter(next);

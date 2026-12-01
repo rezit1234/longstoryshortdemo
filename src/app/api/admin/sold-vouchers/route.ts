@@ -125,12 +125,28 @@ export async function GET(request: Request) {
     }
 
     const total = count ?? vouchers.length;
+
+    const [shipmentCountResult, pickupCountResult] = await Promise.all([
+      admin
+        .from("sold_vouchers")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "awaiting_shipment"),
+      admin
+        .from("sold_vouchers")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "awaiting_pickup"),
+    ]);
+
     return NextResponse.json({
       vouchers,
       page,
       pageSize,
       total,
       totalPages: Math.max(1, Math.ceil(total / pageSize)),
+      attentionCounts: {
+        awaiting_shipment: shipmentCountResult.count ?? 0,
+        awaiting_pickup: pickupCountResult.count ?? 0,
+      },
     });
   } catch (error) {
     console.error("sold-vouchers list fatal", error);
