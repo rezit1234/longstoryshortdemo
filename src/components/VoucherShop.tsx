@@ -45,6 +45,23 @@ type DeliveryFees = {
   postShippingFeeSk: number;
 };
 
+/** Od 1.12. do 31.12. vánoční text, zbytek roku běžný. */
+function getPostShippingDescription(now = new Date()): string {
+  const isChristmasShipping = now.getMonth() === 11; // prosinec
+  if (isChristmasShipping) {
+    return (
+      "Vánoční odesílání: Pokud potřebujete poukaz pod stromeček, doporučujeme objednat dárkové balení do konce dne 16.12. " +
+      "U objednávek od 16.12. neručíme doručení do Štědrého dne. " +
+      "Na poštu pak stále chodíme podle objednávek, zpravidla odesíláme poukazy do 3 pracovních dnů. " +
+      "Přes státní svátky a víkend na poštu nechodíme. Cena zahrnuje poštovné a balné. Děkujeme za pochopení."
+    );
+  }
+  return (
+    "Na poštu chodíme podle objednávek, zpravidla odesíláme poukazy do 3 pracovních dnů. " +
+    "Přes státní svátky a víkend na poštu nechodíme. Cena zahrnuje poštovné a balné. Děkujeme za pochopení."
+  );
+}
+
 function CartIcon({ className }: { className?: string }) {
   return (
     <svg
@@ -1995,11 +2012,7 @@ function CheckoutPanel({
                   </strong>
                   <span>{formatCzk(postShippingFee)}</span>
                 </div>
-                <p>
-                  Chodíme na poštu v úterý ráno. Odesíláme poukazy objednané
-                  nejpozději předešlý den do 22:00. Přes státní svátky a víkend
-                  na poštu nechodíme. Cena zahrnuje poštovné a balné.
-                </p>
+                <p>{getPostShippingDescription()}</p>
               </div>
             </div>
           </div>
