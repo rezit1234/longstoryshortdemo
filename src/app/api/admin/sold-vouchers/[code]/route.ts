@@ -121,6 +121,7 @@ export async function PATCH(
     email?: string;
     phone?: string | null;
     recipientName?: string | null;
+    deliveryEmail?: string | null;
     unitPriceCzk?: number;
     productName?: string;
     itemKind?: "amount" | "experience";
@@ -141,12 +142,17 @@ export async function PATCH(
   const hasEmail = body.email !== undefined;
   const hasPhone = body.phone !== undefined;
   const hasRecipientName = body.recipientName !== undefined;
+  const hasDeliveryEmail = body.deliveryEmail !== undefined;
   const hasUnitPrice = body.unitPriceCzk !== undefined;
   const hasProductName = body.productName !== undefined;
   const hasItemKind =
     body.itemKind === "amount" || body.itemKind === "experience";
   const hasContact =
-    hasCustomer || hasEmail || hasPhone || hasRecipientName;
+    hasCustomer ||
+    hasEmail ||
+    hasPhone ||
+    hasRecipientName ||
+    hasDeliveryEmail;
   const hasValue = hasUnitPrice || hasProductName || hasItemKind;
 
   if (
@@ -274,6 +280,25 @@ export async function PATCH(
     recipientValue = trimmed || null;
   }
 
+  let deliveryEmailValue: string | null | undefined;
+  if (hasDeliveryEmail) {
+    const trimmed =
+      typeof body.deliveryEmail === "string" ? body.deliveryEmail.trim() : "";
+    if (trimmed && !isValidEmail(trimmed)) {
+      return NextResponse.json(
+        { error: "Neplatný e-mail příjemce." },
+        { status: 400 },
+      );
+    }
+    if (trimmed.length > 200) {
+      return NextResponse.json(
+        { error: "E-mail příjemce může mít nejvýše 200 znaků." },
+        { status: 400 },
+      );
+    }
+    deliveryEmailValue = trimmed || null;
+  }
+
   let unitPriceValue: number | undefined;
   if (hasUnitPrice) {
     const raw = Number(body.unitPriceCzk);
@@ -328,7 +353,7 @@ export async function PATCH(
     const { data: current, error: currentError } = await admin
       .from("sold_vouchers")
       .select(
-        "status, valid_until, item_kind, unit_price_czk, remaining_czk, seats, remaining_seats, redeemable_parts, delivery_method, delivery_email, buyer_email",
+        "status, valid_until, item_kind, unit_price_czk, remaining_czk, seats, remaining_seats, redeemable_parts, delivery_method, delivery_email, buyer_email, is_gift",
       )
       .eq("code_normalized", code)
       .maybeSingle();
@@ -399,11 +424,18 @@ export async function PATCH(
     }
     if (hasEmail && emailValue) {
       patch.buyer_email = emailValue;
-      const deliveryMethod = String(current.delivery_method || "");
-      const deliveryEmail = String(current.delivery_email || "").trim();
-      if (deliveryMethod === "email" || deliveryEmail) {
-        patch.delivery_email = emailValue;
+      // U dárku je delivery_email e-mail obdarovaného — nesmí se přepsat e-mailem kupujícího.
+      const isGift = Boolean(current.is_gift);
+      if (!isGift) {
+        const deliveryMethod = String(current.delivery_method || "");
+        const deliveryEmail = String(current.delivery_email || "").trim();
+        if (deliveryMethod === "email" || deliveryEmail) {
+          patch.delivery_email = emailValue;
+        }
       }
+    }
+    if (hasDeliveryEmail) {
+      patch.delivery_email = deliveryEmailValue;
     }
     if (hasPhone) {
       patch.buyer_phone = phoneValue;

@@ -93,14 +93,22 @@ export async function POST(
       return NextResponse.json({ error: "Poukaz nenalezen." }, { status: 404 });
     }
 
-    const to = resolveVoucherEmailRecipient({
-      deliveryMethod: data.delivery_method,
-      deliveryEmail: data.delivery_email,
-      buyerEmail: data.buyer_email,
-    });
+    const giftDeliveryEmail = String(data.delivery_email || "").trim();
+    // Dárek: PDF poukazu jde na e-mail příjemce (delivery_email), ne na kupujícího.
+    const to = data.is_gift && giftDeliveryEmail
+      ? giftDeliveryEmail
+      : resolveVoucherEmailRecipient({
+          deliveryMethod: data.delivery_method,
+          deliveryEmail: data.delivery_email,
+          buyerEmail: data.buyer_email,
+        });
     if (!to) {
       return NextResponse.json(
-        { error: "U poukazu chybí e-mail příjemce." },
+        {
+          error: data.is_gift
+            ? "U dárkového poukazu chybí e-mail příjemce."
+            : "U poukazu chybí e-mail příjemce.",
+        },
         { status: 400 },
       );
     }

@@ -46,6 +46,7 @@ type ActionModalKind =
   | "email"
   | "phone"
   | "recipient"
+  | "deliveryEmail"
   | "value";
 
 function isVoucherFullyUnused(voucher: AdminSoldVoucher) {
@@ -401,6 +402,9 @@ function AdminVoucherDrawerPanel({
   const [recipientDraft, setRecipientDraft] = useState(
     voucher.recipientName ?? "",
   );
+  const [deliveryEmailDraft, setDeliveryEmailDraft] = useState(
+    voucher.deliveryEmail ?? "",
+  );
   const [contactBusy, setContactBusy] = useState(false);
   const [valueKindDraft, setValueKindDraft] = useState<"amount" | "experience">(
     voucher.itemKind === "experience" ? "experience" : "amount",
@@ -479,6 +483,7 @@ function AdminVoucherDrawerPanel({
     setEmailDraft(voucher.email ?? "");
     setPhoneDraft(voucher.phone ?? "");
     setRecipientDraft(voucher.recipientName ?? "");
+    setDeliveryEmailDraft(voucher.deliveryEmail ?? "");
     setValueAmountDraft(String(voucher.unitPriceCzk ?? ""));
     setValueKindDraft(
       voucher.itemKind === "experience" ? "experience" : "amount",
@@ -490,6 +495,7 @@ function AdminVoucherDrawerPanel({
     voucher.email,
     voucher.phone,
     voucher.recipientName,
+    voucher.deliveryEmail,
     voucher.unitPriceCzk,
     voucher.itemKind,
     openParts,
@@ -665,6 +671,8 @@ function AdminVoucherDrawerPanel({
         setPhoneDraft(voucher.phone ?? "");
       } else if (kind === "recipient") {
         setRecipientDraft(voucher.recipientName ?? "");
+      } else if (kind === "deliveryEmail") {
+        setDeliveryEmailDraft(voucher.deliveryEmail ?? "");
       } else if (kind === "value") {
         const initialKind =
           voucher.itemKind === "experience" ? "experience" : "amount";
@@ -715,6 +723,7 @@ function AdminVoucherDrawerPanel({
       voucher.email,
       voucher.phone,
       voucher.recipientName,
+      voucher.deliveryEmail,
       voucher.unitPriceCzk,
       voucher.itemKind,
       voucher.shopId,
@@ -723,7 +732,14 @@ function AdminVoucherDrawerPanel({
   );
 
   const handleContactSubmit = useCallback(
-    async (field: "customer" | "email" | "phone" | "recipient") => {
+    async (
+      field:
+        | "customer"
+        | "email"
+        | "phone"
+        | "recipient"
+        | "deliveryEmail",
+    ) => {
       setContactBusy(true);
       setActionError(null);
       try {
@@ -734,7 +750,9 @@ function AdminVoucherDrawerPanel({
               ? { email: emailDraft.trim() }
               : field === "phone"
                 ? { phone: phoneDraft.trim() || null }
-                : { recipientName: recipientDraft.trim() || null };
+                : field === "deliveryEmail"
+                  ? { deliveryEmail: deliveryEmailDraft.trim() || null }
+                  : { recipientName: recipientDraft.trim() || null };
         await patchVoucherFields(
           body,
           "Kontaktní údaje se nepodařilo uložit.",
@@ -754,6 +772,7 @@ function AdminVoucherDrawerPanel({
       emailDraft,
       phoneDraft,
       recipientDraft,
+      deliveryEmailDraft,
       patchVoucherFields,
     ],
   );
@@ -1075,6 +1094,22 @@ function AdminVoucherDrawerPanel({
                       <EditFieldButton
                         label="Upravit příjemce"
                         onClick={() => openActionModal("recipient")}
+                      />
+                    ) : null}
+                  </span>
+                </dd>
+              </div>
+            ) : null}
+            {voucher.isGift ? (
+              <div>
+                <dt>E-mail příjemce</dt>
+                <dd>
+                  <span className="admin-voucher-note-value">
+                    {voucher.deliveryEmail?.trim() || "—"}
+                    {allowEditContact ? (
+                      <EditFieldButton
+                        label="Upravit e-mail příjemce"
+                        onClick={() => openActionModal("deliveryEmail")}
                       />
                     ) : null}
                   </span>
@@ -1709,6 +1744,32 @@ function AdminVoucherDrawerPanel({
               maxLength={120}
               disabled={contactBusy}
               aria-label="Jméno příjemce"
+            />
+          </AdminActionModal>
+
+          <AdminActionModal
+            open={actionModal === "deliveryEmail"}
+            title="Upravit e-mail příjemce"
+            description={
+              <>
+                Poukaz <strong>{voucher.code}</strong>. Na tuto adresu se pošle
+                znovuodeslaný poukaz.
+              </>
+            }
+            confirmLabel="Uložit"
+            busy={contactBusy}
+            confirmDisabled={!deliveryEmailDraft.trim()}
+            error={actionError}
+            onConfirm={() => void handleContactSubmit("deliveryEmail")}
+            onClose={closeActionModal}
+          >
+            <input
+              type="email"
+              value={deliveryEmailDraft}
+              onChange={(event) => setDeliveryEmailDraft(event.target.value)}
+              maxLength={200}
+              disabled={contactBusy}
+              aria-label="E-mail příjemce"
             />
           </AdminActionModal>
 
