@@ -5841,6 +5841,13 @@
   overflow-wrap: anywhere;
 }
 
+.admin-voucher-drawer-pdf-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.85rem;
+}
+
 .admin-voucher-drawer-pdf-link {
   color: inherit;
   text-decoration: underline;
@@ -5849,6 +5856,20 @@
 
 .admin-voucher-drawer-pdf-link:hover {
   color: #0a0a0a;
+}
+
+button.admin-voucher-drawer-resend-btn {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.admin-voucher-drawer-resend-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }
 
 .admin-voucher-drawer-address dd {

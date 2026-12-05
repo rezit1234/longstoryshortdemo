@@ -6,9 +6,13 @@ import { normalizeVoucherCode } from "@/data/admin-voucher-settings";
 import { getSessionProfile } from "@/lib/admin-session";
 import {
   canCancelVoucher,
+  canEditVoucherContact,
   canEditVoucherNote,
   canEditVoucherValidity,
+  canEditVoucherValue,
 } from "@/lib/auth";
+import { isValidEmail } from "@/lib/checkout";
+import { regenerateSoldVoucherPdfIfSupported } from "@/lib/regenerate-sold-voucher-pdf";
 import {
   mapSoldVoucherRow,
   toValidUntilIso,
@@ -35,8 +39,15 @@ const CANCELABLE_STATUSES = new Set<AdminVoucherStatus>([
   "expired",
 ]);
 
+const VALUE_EDITABLE_STATUSES = new Set<AdminVoucherStatus>([
+  "active",
+  "awaiting_shipment",
+  "awaiting_pickup",
+  "expired",
+]);
+
 const SELECT_FIELDS =
-  "code, shop_id, product_name, item_kind, unit_price_czk, shipping_fee_share_czk, status, purchased_at, valid_until, buyer_name, buyer_email, buyer_phone, delivery_method, delivery_email, recipient_name, shipping_address, pdf_url, remaining_czk, redeemable_parts, is_gift, payment_method, payment_method_note, redeemed_note, redeemed_at, note, tracking_number, seats, remaining_seats";
+  "code, shop_id, product_name, item_kind, unit_price_czk, shipping_fee_share_czk, status, purchased_at, valid_until, buyer_name, buyer_email, buyer_phone, delivery_method, delivery_email, recipient_name, shipping_address, pdf_url, remaining_czk, redeemable_parts, is_gift, payment_method, payment_method_note, redeemed_note, redeemed_at, note, tracking_number, seats, remaining_seats, message";
 
 function todayDateOnly() {
   const now = new Date();
@@ -48,6 +59,37 @@ function todayDateOnly() {
 
 function isValidUntilInput(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim());
+}
+
+function isFullyUnused(row: {
+  status: string;
+  item_kind: string | null;
+  unit_price_czk: number | null;
+  remaining_czk: number | null;
+  seats: number | null;
+  remaining_seats: number | null;
+  redeemable_parts: unknown;
+}): boolean {
+  const status = String(row.status) as AdminVoucherStatus;
+  if (!VALUE_EDITABLE_STATUSES.has(status)) return false;
+
+  const parts = Array.isArray(row.redeemable_parts)
+    ? (row.redeemable_parts as Array<{ redeemed?: boolean }>)
+    : [];
+  if (parts.some((part) => Boolean(part.redeemed))) return false;
+
+  if (row.item_kind === "experience") {
+    const seats = row.seats;
+    const remaining = row.remaining_seats;
+    if (seats != null && remaining != null && remaining < seats) return false;
+    return true;
+  }
+
+  const unit = Number(row.unit_price_czk);
+  const remaining = row.remaining_czk;
+  if (!Number.isFinite(unit)) return false;
+  if (remaining == null) return true;
+  return Number(remaining) === unit;
 }
 
 export async function PATCH(
@@ -70,14 +112,15 @@ export async function PATCH(
     validUntil?: string;
     note?: string | null;
     trackingNumber?: string | null;
+    customer?: string;
+    email?: string;
+    phone?: string | null;
+    recipientName?: string | null;
+    unitPriceCzk?: number;
+    productName?: string;
   };
   try {
-    body = (await request.json()) as {
-      status?: string;
-      validUntil?: string;
-      note?: string | null;
-      trackingNumber?: string | null;
-    };
+    body = (await request.json()) as typeof body;
   } catch {
     return NextResponse.json({ error: "Neplatný JSON." }, { status: 400 });
   }
@@ -87,10 +130,26 @@ export async function PATCH(
   const hasValidUntil = body.validUntil !== undefined;
   const hasNote = body.note !== undefined;
   const hasTracking = body.trackingNumber !== undefined;
+  const hasCustomer = body.customer !== undefined;
+  const hasEmail = body.email !== undefined;
+  const hasPhone = body.phone !== undefined;
+  const hasRecipientName = body.recipientName !== undefined;
+  const hasUnitPrice = body.unitPriceCzk !== undefined;
+  const hasProductName = body.productName !== undefined;
+  const hasContact =
+    hasCustomer || hasEmail || hasPhone || hasRecipientName;
+  const hasValue = hasUnitPrice || hasProductName;
 
-  if (!hasStatus && !hasValidUntil && !hasNote && !hasTracking) {
+  if (
+    !hasStatus &&
+    !hasValidUntil &&
+    !hasNote &&
+    !hasTracking &&
+    !hasContact &&
+    !hasValue
+  ) {
     return NextResponse.json(
-      { error: "Chybí status, platnost, poznámka nebo podací číslo." },
+      { error: "Chybí údaje k uložení." },
       { status: 400 },
     );
   }
@@ -132,6 +191,111 @@ export async function PATCH(
     trackingValue = trimmed || null;
   }
 
+  if (hasContact && !canEditVoucherContact(session.profile.role)) {
+    return NextResponse.json(
+      { error: "Kontakty může upravit jen recepce nebo vlastník." },
+      { status: 403 },
+    );
+  }
+
+  if (hasValue && !canEditVoucherValue(session.profile.role)) {
+    return NextResponse.json(
+      { error: "Hodnotu poukazu může upravit jen vlastník." },
+      { status: 403 },
+    );
+  }
+
+  let customerValue: string | undefined;
+  if (hasCustomer) {
+    const trimmed =
+      typeof body.customer === "string" ? body.customer.trim() : "";
+    if (!trimmed) {
+      return NextResponse.json(
+        { error: "Jméno zákazníka nesmí být prázdné." },
+        { status: 400 },
+      );
+    }
+    if (trimmed.length > 120) {
+      return NextResponse.json(
+        { error: "Jméno zákazníka může mít nejvýše 120 znaků." },
+        { status: 400 },
+      );
+    }
+    customerValue = trimmed;
+  }
+
+  let emailValue: string | undefined;
+  if (hasEmail) {
+    const trimmed = typeof body.email === "string" ? body.email.trim() : "";
+    if (!trimmed || !isValidEmail(trimmed)) {
+      return NextResponse.json({ error: "Neplatný e-mail." }, { status: 400 });
+    }
+    if (trimmed.length > 200) {
+      return NextResponse.json(
+        { error: "E-mail může mít nejvýše 200 znaků." },
+        { status: 400 },
+      );
+    }
+    emailValue = trimmed;
+  }
+
+  let phoneValue: string | null | undefined;
+  if (hasPhone) {
+    const trimmed =
+      typeof body.phone === "string" ? body.phone.trim() : "";
+    if (trimmed.length > 40) {
+      return NextResponse.json(
+        { error: "Telefon může mít nejvýše 40 znaků." },
+        { status: 400 },
+      );
+    }
+    phoneValue = trimmed || null;
+  }
+
+  let recipientValue: string | null | undefined;
+  if (hasRecipientName) {
+    const trimmed =
+      typeof body.recipientName === "string" ? body.recipientName.trim() : "";
+    if (trimmed.length > 120) {
+      return NextResponse.json(
+        { error: "Jméno příjemce může mít nejvýše 120 znaků." },
+        { status: 400 },
+      );
+    }
+    recipientValue = trimmed || null;
+  }
+
+  let unitPriceValue: number | undefined;
+  if (hasUnitPrice) {
+    const raw = Number(body.unitPriceCzk);
+    if (!Number.isFinite(raw) || raw <= 0 || raw > 1_000_000) {
+      return NextResponse.json(
+        { error: "Neplatná hodnota poukazu." },
+        { status: 400 },
+      );
+    }
+    unitPriceValue = Math.round(raw);
+  }
+
+  let productNameValue: string | undefined;
+  if (hasProductName) {
+    const trimmed =
+      typeof body.productName === "string" ? body.productName.trim() : "";
+    if (!trimmed) {
+      return NextResponse.json(
+        { error: "Název produktu nesmí být prázdný." },
+        { status: 400 },
+      );
+    }
+    if (trimmed.length > 200) {
+      return NextResponse.json(
+        { error: "Název produktu může mít nejvýše 200 znaků." },
+        { status: 400 },
+      );
+    }
+    productNameValue = trimmed;
+  }
+
   if (hasStatus && (!status || !ALLOWED.includes(status))) {
     return NextResponse.json({ error: "Neplatný stav." }, { status: 400 });
   }
@@ -154,7 +318,9 @@ export async function PATCH(
     const admin = createAdminClient();
     const { data: current, error: currentError } = await admin
       .from("sold_vouchers")
-      .select("status, valid_until")
+      .select(
+        "status, valid_until, item_kind, unit_price_czk, remaining_czk, seats, remaining_seats, redeemable_parts, delivery_method, delivery_email, buyer_email",
+      )
       .eq("code_normalized", code)
       .maybeSingle();
 
@@ -171,6 +337,16 @@ export async function PATCH(
 
     const currentStatus = String(current.status) as AdminVoucherStatus;
     const today = todayDateOnly();
+
+    if (hasValue && !isFullyUnused(current)) {
+      return NextResponse.json(
+        {
+          error:
+            "Hodnotu nebo zážitek lze změnit jen u neuplatněného poukazu bez částečného čerpání.",
+        },
+        { status: 400 },
+      );
+    }
 
     if (hasStatus && status) {
       const cancelling = status === "cancelled" && currentStatus !== "cancelled";
@@ -208,6 +384,35 @@ export async function PATCH(
     }
     if (hasTracking) {
       patch.tracking_number = trackingValue;
+    }
+    if (hasCustomer && customerValue) {
+      patch.buyer_name = customerValue;
+    }
+    if (hasEmail && emailValue) {
+      patch.buyer_email = emailValue;
+      const deliveryMethod = String(current.delivery_method || "");
+      const deliveryEmail = String(current.delivery_email || "").trim();
+      if (deliveryMethod === "email" || deliveryEmail) {
+        patch.delivery_email = emailValue;
+      }
+    }
+    if (hasPhone) {
+      patch.buyer_phone = phoneValue;
+    }
+    if (hasRecipientName) {
+      patch.recipient_name = recipientValue ?? "";
+    }
+    if (hasUnitPrice && unitPriceValue != null) {
+      patch.unit_price_czk = unitPriceValue;
+      if (current.item_kind !== "experience") {
+        patch.remaining_czk = unitPriceValue;
+        if (!hasProductName) {
+          patch.product_name = `Poukaz ${unitPriceValue.toLocaleString("cs-CZ")} Kč`;
+        }
+      }
+    }
+    if (hasProductName && productNameValue) {
+      patch.product_name = productNameValue;
     }
 
     if (hasStatus && status) {
@@ -256,9 +461,35 @@ export async function PATCH(
       return NextResponse.json({ error: "Poukaz nenalezen." }, { status: 404 });
     }
 
+    let pdfRegenerated = false;
+    if (hasContact || hasValue || hasValidUntil) {
+      try {
+        const row = data as SoldVoucherRow & { message?: string | null };
+        const regenerated = await regenerateSoldVoucherPdfIfSupported({
+          code: row.code,
+          shop_id: row.shop_id,
+          product_name: row.product_name,
+          item_kind: row.item_kind ?? null,
+          unit_price_czk: row.unit_price_czk,
+          buyer_name: row.buyer_name,
+          recipient_name: row.recipient_name ?? null,
+          message: row.message ?? null,
+          purchased_at: row.purchased_at,
+          valid_until: row.valid_until,
+          is_gift: row.is_gift ?? null,
+        });
+        if (regenerated) {
+          pdfRegenerated = true;
+          row.pdf_url = regenerated.url;
+        }
+      } catch (regenError) {
+        console.error("sold-vouchers patch pdf regen", regenError);
+      }
+    }
+
     const voucher = mapSoldVoucherRow(data as SoldVoucherRow);
     voucher.statusLabel = ADMIN_VOUCHER_STATUS_LABELS[voucher.status];
-    return NextResponse.json({ voucher });
+    return NextResponse.json({ voucher, pdfRegenerated });
   } catch (error) {
     console.error("sold-vouchers patch fatal", error);
     return NextResponse.json(

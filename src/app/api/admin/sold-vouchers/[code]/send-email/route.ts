@@ -1,6 +1,7 @@
 import { normalizeVoucherCode } from "@/data/admin-voucher-settings";
 import type { ShopId } from "@/data/admin-voucher-settings";
 import { getSessionProfile } from "@/lib/admin-session";
+import { canResendVoucherEmail } from "@/lib/auth";
 import {
   resolveVoucherEmailRecipient,
   sendVoucherEmail,
@@ -61,6 +62,12 @@ export async function POST(
   const session = await getSessionProfile();
   if (!session) {
     return NextResponse.json({ error: "Nejste přihlášeni." }, { status: 401 });
+  }
+  if (!canResendVoucherEmail(session.profile.role)) {
+    return NextResponse.json(
+      { error: "E-mail může znovu odeslat jen recepce nebo vlastník." },
+      { status: 403 },
+    );
   }
 
   const { code: rawCode } = await context.params;

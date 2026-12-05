@@ -59,6 +59,7 @@ export const ADMIN_ROLE_PERMISSIONS: Record<AdminRole, string[]> = {
   owner: [
     "Úpravy všeho v administraci",
     "Vystavení i uplatnění poukazů (včetně zrušení uplatnění)",
+    "Úprava kontaktů a hodnoty / zážitku poukazu",
     "Storno a obnova poukazů",
     "Historie uplatnění",
     "Jediná role, která spravuje tým (přidání, role, odebrání)",
@@ -75,6 +76,7 @@ export const ADMIN_ROLE_PERMISSIONS: Record<AdminRole, string[]> = {
     "Vystavení poukazu",
     "Uplatnění poukazu",
     "Zrušení uplatnění",
+    "Úprava kontaktů poukazu (jméno, e-mail, telefon, příjemce)",
     "Historie uplatnění",
   ],
   staff_plus: [
@@ -93,10 +95,12 @@ export const ADMIN_ROLE_PERMISSIONS: Record<AdminRole, string[]> = {
 /** Jednořádkový popis role pro tooltip v selectu. */
 export const ADMIN_ROLE_TOOLTIPS: Record<AdminRole, string> = {
   developer: "Interní účet nad vlastníkem. Neviditelný v týmu.",
-  owner: "Úpravy všeho včetně správy týmu, vystavení i uplatnění poukazů.",
+  owner:
+    "Úpravy všeho včetně správy týmu, vystavení, uplatnění a změny hodnoty poukazu.",
   admin:
     "Prohlížení celé administrace; bez vystavení, uplatnění, úprav nastavení a správy týmu.",
-  reception: "Vystavení poukazu, uplatnění a zrušení uplatnění.",
+  reception:
+    "Vystavení poukazu, uplatnění, zrušení uplatnění a úprava kontaktů.",
   staff_plus:
     "Vystavení, uplatnění a zrušení uplatnění; výchozí obchod Bistro Central.",
   staff: "Jen uplatnění poukazu a zrušení uplatnění.",
@@ -166,6 +170,21 @@ export function canEditVoucherValidity(role: AdminRole) {
 /** Interní poznámka k poukazu — vlastník, developer, recepce. */
 export function canEditVoucherNote(role: AdminRole) {
   return isPrivilegedAdmin(role) || role === "reception";
+}
+
+/** Kontaktní údaje poukazu (jméno, e-mail, telefon, příjemce) — vlastník, developer, recepce. */
+export function canEditVoucherContact(role: AdminRole) {
+  return isPrivilegedAdmin(role) || role === "reception";
+}
+
+/** Změna hodnoty / zážitku poukazu — jen vlastník + developer. */
+export function canEditVoucherValue(role: AdminRole) {
+  return isPrivilegedAdmin(role);
+}
+
+/** Znovuodeslání e-mailu s PDF — vlastník, developer, recepce. */
+export function canResendVoucherEmail(role: AdminRole) {
+  return canEditVoucherContact(role);
 }
 
 /** Vrácení uplatnění po zamčení (starší než hodina) — jen vlastník + developer. */

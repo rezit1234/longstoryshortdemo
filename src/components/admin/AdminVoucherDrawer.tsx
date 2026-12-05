@@ -13,19 +13,100 @@ import {
   ADMIN_VOUCHER_STATUS_LABELS,
   type AdminSoldVoucher,
 } from "@/data/admin-vouchers";
-import { normalizeVoucherCode } from "@/data/admin-voucher-settings";
+import {
+  normalizeVoucherCode,
+  type AdminVoucherSettings,
+} from "@/data/admin-voucher-settings";
 import { formatCzk } from "@/data/vouchers";
 import { getShopBrand } from "@/data/shops";
 import {
   canCancelVoucher,
+  canEditVoucherContact,
   canEditVoucherNote,
   canEditVoucherValidity,
+  canEditVoucherValue,
   canRedeemVoucher,
+  canResendVoucherEmail,
   canUndoLockedRedemption,
 } from "@/lib/auth";
 import { AdminActionModal } from "./AdminActionModal";
 import { AdminDismissButton } from "./AdminDismissButton";
+import { AdminSelect } from "./AdminSelect";
 import { useAdminUser } from "./AdminUserProvider";
+
+type ActionModalKind =
+  | "full"
+  | "partial"
+  | "cancel"
+  | "delete"
+  | "validUntil"
+  | "note"
+  | "tracking"
+  | "customer"
+  | "email"
+  | "phone"
+  | "recipient"
+  | "value";
+
+function isVoucherFullyUnused(voucher: AdminSoldVoucher) {
+  if (voucher.status === "redeemed" || voucher.status === "cancelled") {
+    return false;
+  }
+  if ((voucher.redeemableParts ?? []).some((part) => part.redeemed)) {
+    return false;
+  }
+  if (voucher.itemKind === "experience") {
+    if (
+      voucher.seats != null &&
+      voucher.remainingSeats != null &&
+      voucher.remainingSeats < voucher.seats
+    ) {
+      return false;
+    }
+    return true;
+  }
+  if (
+    voucher.remainingCzk != null &&
+    voucher.unitPriceCzk != null &&
+    voucher.remainingCzk < voucher.unitPriceCzk
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function EditFieldButton({
+  label,
+  onClick,
+}: {
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="admin-voucher-edit-valid-btn"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      <svg
+        width="15"
+        height="15"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden
+      >
+        <path d="M12 20h9" />
+        <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+      </svg>
+    </button>
+  );
+}
 type RedeemResponse = {
   voucher?: AdminSoldVoucher;
   emailSent?: boolean;
@@ -291,13 +372,15 @@ function AdminVoucherDrawerPanel({
   const { user } = useAdminUser();
   const allowRedeem = canRedeemVoucher(user.role);
   const allowCancel = canCancelVoucher(user.role);
+  const allowEditContact = canEditVoucherContact(user.role);
+  const allowEditValue =
+    canEditVoucherValue(user.role) && isVoucherFullyUnused(voucher);
+  const allowResendEmail = canResendVoucherEmail(user.role);
   const [isClosing, setIsClosing] = useState(false);
   const [emailFeedback, setEmailFeedback] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [actionModal, setActionModal] = useState<
-    null | "full" | "partial" | "cancel" | "delete" | "validUntil" | "note" | "tracking"
-  >(null);
+  const [actionModal, setActionModal] = useState<ActionModalKind | null>(null);
   const [partialAmount, setPartialAmount] = useState("");
   const [partialSeats, setPartialSeats] = useState("1");
   const [redeemNote, setRedeemNote] = useState("");
@@ -312,6 +395,22 @@ function AdminVoucherDrawerPanel({
     voucher.trackingNumber ?? "",
   );
   const [trackingBusy, setTrackingBusy] = useState(false);
+  const [customerDraft, setCustomerDraft] = useState(voucher.customer ?? "");
+  const [emailDraft, setEmailDraft] = useState(voucher.email ?? "");
+  const [phoneDraft, setPhoneDraft] = useState(voucher.phone ?? "");
+  const [recipientDraft, setRecipientDraft] = useState(
+    voucher.recipientName ?? "",
+  );
+  const [contactBusy, setContactBusy] = useState(false);
+  const [valueAmountDraft, setValueAmountDraft] = useState(
+    String(voucher.unitPriceCzk ?? ""),
+  );
+  const [experienceIdDraft, setExperienceIdDraft] = useState("");
+  const [experienceOptions, setExperienceOptions] = useState<
+    Array<{ value: string; label: string; title: string; price: number }>
+  >([]);
+  const [valueBusy, setValueBusy] = useState(false);
+  const [resendBusy, setResendBusy] = useState(false);
 
   const openParts = useMemo(
     () => (voucher.redeemableParts ?? []).filter((part) => !part.redeemed),
@@ -372,7 +471,21 @@ function AdminVoucherDrawerPanel({
     setActionError(null);
     setEmailFeedback(null);
     setValidUntilDraft(voucher.validUntilIso ?? "");
-  }, [voucher.code, voucher.validUntilIso, openParts]);
+    setCustomerDraft(voucher.customer ?? "");
+    setEmailDraft(voucher.email ?? "");
+    setPhoneDraft(voucher.phone ?? "");
+    setRecipientDraft(voucher.recipientName ?? "");
+    setValueAmountDraft(String(voucher.unitPriceCzk ?? ""));
+  }, [
+    voucher.code,
+    voucher.validUntilIso,
+    voucher.customer,
+    voucher.email,
+    voucher.phone,
+    voucher.recipientName,
+    voucher.unitPriceCzk,
+    openParts,
+  ]);
 
   const canEditValidUntil =
     canEditVoucherValidity(user.role) &&
@@ -380,6 +493,34 @@ function AdminVoucherDrawerPanel({
     voucher.status !== "cancelled";
 
   const canEditNote = canEditVoucherNote(user.role);
+
+  const patchVoucherFields = useCallback(
+    async (body: Record<string, unknown>, errorFallback: string) => {
+      const response = await fetch(
+        `/api/admin/sold-vouchers/${encodeURIComponent(voucher.code)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      const data = (await response.json().catch(() => ({}))) as {
+        voucher?: AdminSoldVoucher;
+        pdfRegenerated?: boolean;
+        error?: string;
+      };
+      if (!response.ok || !data.voucher) {
+        throw new Error(data.error || errorFallback);
+      }
+      onUpsert(data.voucher);
+      if (data.pdfRegenerated) {
+        setEmailFeedback("PDF poukazu bylo aktualizováno.");
+      }
+      setActionModal(null);
+      return data;
+    },
+    [onUpsert, voucher.code],
+  );
 
   const handleNoteSubmit = useCallback(
     async () => {
@@ -497,16 +638,7 @@ function AdminVoucherDrawerPanel({
   }, []);
 
   const openActionModal = useCallback(
-    (
-      kind:
-        | "full"
-        | "partial"
-        | "cancel"
-        | "delete"
-        | "validUntil"
-        | "note"
-        | "tracking",
-    ) => {
+    (kind: ActionModalKind) => {
       setActionError(null);
       setRedeemNote("");
       setSelectedPartId(openParts[0]?.id ?? "");
@@ -517,6 +649,45 @@ function AdminVoucherDrawerPanel({
         setNoteDraft(voucher.note ?? "");
       } else if (kind === "tracking") {
         setTrackingDraft(voucher.trackingNumber ?? "");
+      } else if (kind === "customer") {
+        setCustomerDraft(voucher.customer ?? "");
+      } else if (kind === "email") {
+        setEmailDraft(voucher.email ?? "");
+      } else if (kind === "phone") {
+        setPhoneDraft(voucher.phone ?? "");
+      } else if (kind === "recipient") {
+        setRecipientDraft(voucher.recipientName ?? "");
+      } else if (kind === "value") {
+        setValueAmountDraft(String(voucher.unitPriceCzk ?? ""));
+        setExperienceIdDraft("");
+        if (voucher.itemKind === "experience") {
+          void (async () => {
+            try {
+              const response = await fetch(
+                `/api/voucher-settings?shop=${encodeURIComponent(voucher.shopId)}`,
+                { cache: "no-store" },
+              );
+              if (!response.ok) return;
+              const data = (await response.json()) as {
+                settings?: AdminVoucherSettings;
+              };
+              const experiences = data.settings?.experiences ?? [];
+              const options = experiences.map((experience) => ({
+                value: experience.id,
+                label: `${experience.title} · ${formatCzk(experience.price)}`,
+                title: experience.title,
+                price: experience.price,
+              }));
+              setExperienceOptions(options);
+              const match = options.find(
+                (option) => option.title === voucher.product,
+              );
+              setExperienceIdDraft(match?.value ?? options[0]?.value ?? "");
+            } catch {
+              setExperienceOptions([]);
+            }
+          })();
+        }
       }
       setActionModal(kind);
     },
@@ -525,8 +696,132 @@ function AdminVoucherDrawerPanel({
       voucher.validUntilIso,
       voucher.note,
       voucher.trackingNumber,
+      voucher.customer,
+      voucher.email,
+      voucher.phone,
+      voucher.recipientName,
+      voucher.unitPriceCzk,
+      voucher.itemKind,
+      voucher.shopId,
+      voucher.product,
     ],
   );
+
+  const handleContactSubmit = useCallback(
+    async (field: "customer" | "email" | "phone" | "recipient") => {
+      setContactBusy(true);
+      setActionError(null);
+      try {
+        const body =
+          field === "customer"
+            ? { customer: customerDraft.trim() }
+            : field === "email"
+              ? { email: emailDraft.trim() }
+              : field === "phone"
+                ? { phone: phoneDraft.trim() || null }
+                : { recipientName: recipientDraft.trim() || null };
+        await patchVoucherFields(
+          body,
+          "Kontaktní údaje se nepodařilo uložit.",
+        );
+      } catch (error) {
+        setActionError(
+          error instanceof Error
+            ? error.message
+            : "Kontaktní údaje se nepodařilo uložit.",
+        );
+      } finally {
+        setContactBusy(false);
+      }
+    },
+    [
+      customerDraft,
+      emailDraft,
+      phoneDraft,
+      recipientDraft,
+      patchVoucherFields,
+    ],
+  );
+
+  const handleValueSubmit = useCallback(async () => {
+    setValueBusy(true);
+    setActionError(null);
+    try {
+      if (voucher.itemKind === "experience") {
+        const selected = experienceOptions.find(
+          (option) => option.value === experienceIdDraft,
+        );
+        if (!selected) {
+          setActionError("Vyberte zážitek.");
+          return;
+        }
+        await patchVoucherFields(
+          {
+            productName: selected.title,
+            unitPriceCzk: selected.price,
+          },
+          "Zážitek se nepodařilo uložit.",
+        );
+      } else {
+        const amount = Math.round(
+          Number(String(valueAmountDraft).replace(",", ".")),
+        );
+        if (!Number.isFinite(amount) || amount <= 0) {
+          setActionError("Zadejte platnou částku.");
+          return;
+        }
+        await patchVoucherFields(
+          { unitPriceCzk: amount },
+          "Hodnotu se nepodařilo uložit.",
+        );
+      }
+    } catch (error) {
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : "Hodnotu se nepodařilo uložit.",
+      );
+    } finally {
+      setValueBusy(false);
+    }
+  }, [
+    experienceIdDraft,
+    experienceOptions,
+    patchVoucherFields,
+    valueAmountDraft,
+    voucher.itemKind,
+  ]);
+
+  const handleResendEmail = useCallback(async () => {
+    setResendBusy(true);
+    setActionError(null);
+    setEmailFeedback(null);
+    try {
+      const response = await fetch(
+        `/api/admin/sold-vouchers/${encodeURIComponent(voucher.code)}/send-email`,
+        { method: "POST" },
+      );
+      const data = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        to?: string;
+        error?: string;
+        pdfRegenerated?: boolean;
+      };
+      if (!response.ok || !data.ok) {
+        setActionError(data.error || "E-mail se nepodařilo odeslat.");
+        return;
+      }
+      setEmailFeedback(
+        data.to
+          ? `E-mail s poukazem odeslán na ${data.to}.`
+          : "E-mail s poukazem odeslán.",
+      );
+    } catch {
+      setActionError("E-mail se nepodařilo odeslat.");
+    } finally {
+      setResendBusy(false);
+    }
+  }, [voucher.code]);
 
   const partialSeatsCount = Math.round(Number(partialSeats));
   const partialSeatsValid =
@@ -724,34 +1019,92 @@ function AdminVoucherDrawerPanel({
             </div>
             <div>
               <dt>Zákazník</dt>
-              <dd>{voucher.customer}</dd>
+              <dd>
+                <span className="admin-voucher-note-value">
+                  {voucher.customer || "—"}
+                  {allowEditContact ? (
+                    <EditFieldButton
+                      label="Upravit zákazníka"
+                      onClick={() => openActionModal("customer")}
+                    />
+                  ) : null}
+                </span>
+              </dd>
             </div>
             <div>
               <dt>E-mail zákazníka</dt>
-              <dd>{voucher.email}</dd>
+              <dd>
+                <span className="admin-voucher-note-value">
+                  {voucher.email || "—"}
+                  {allowEditContact ? (
+                    <EditFieldButton
+                      label="Upravit e-mail"
+                      onClick={() => openActionModal("email")}
+                    />
+                  ) : null}
+                </span>
+              </dd>
             </div>
-            {voucher.isGift && voucher.recipientName ? (
+            {voucher.isGift || allowEditContact ? (
               <div>
                 <dt>Příjemce</dt>
-                <dd>{voucher.recipientName}</dd>
+                <dd>
+                  <span className="admin-voucher-note-value">
+                    {voucher.recipientName?.trim() || "—"}
+                    {allowEditContact ? (
+                      <EditFieldButton
+                        label="Upravit příjemce"
+                        onClick={() => openActionModal("recipient")}
+                      />
+                    ) : null}
+                  </span>
+                </dd>
               </div>
             ) : null}
-            {voucher.phone?.trim() ? (
-              <div>
-                <dt>Telefon</dt>
-                <dd>{voucher.phone}</dd>
-              </div>
-            ) : null}
+            <div>
+              <dt>Telefon</dt>
+              <dd>
+                <span className="admin-voucher-note-value">
+                  {voucher.phone?.trim() || "—"}
+                  {allowEditContact ? (
+                    <EditFieldButton
+                      label="Upravit telefon"
+                      onClick={() => openActionModal("phone")}
+                    />
+                  ) : null}
+                </span>
+              </dd>
+            </div>
             {voucher.itemKind === "experience" ||
             !/^Poukaz\b/i.test(voucher.product.trim()) ? (
               <div>
                 <dt>Produkt</dt>
-                <dd>{voucher.product}</dd>
+                <dd>
+                  <span className="admin-voucher-note-value">
+                    {voucher.product}
+                    {allowEditValue && voucher.itemKind === "experience" ? (
+                      <EditFieldButton
+                        label="Upravit zážitek"
+                        onClick={() => openActionModal("value")}
+                      />
+                    ) : null}
+                  </span>
+                </dd>
               </div>
             ) : null}
             <div>
               <dt>Hodnota</dt>
-              <dd>{formatCzk(voucher.unitPriceCzk ?? 0)}</dd>
+              <dd>
+                <span className="admin-voucher-note-value">
+                  {formatCzk(voucher.unitPriceCzk ?? 0)}
+                  {allowEditValue && voucher.itemKind !== "experience" ? (
+                    <EditFieldButton
+                      label="Upravit hodnotu"
+                      onClick={() => openActionModal("value")}
+                    />
+                  ) : null}
+                </span>
+              </dd>
             </div>
             {voucher.itemKind === "amount" &&
             voucher.remainingCzk != null &&
@@ -895,18 +1248,33 @@ function AdminVoucherDrawerPanel({
             <div>
               <dt>PDF poukazu</dt>
               <dd>
-                {voucher.pdfUrl ? (
-                  <a
-                    className="admin-voucher-drawer-pdf-link"
-                    href={`/api/admin/sold-vouchers/${encodeURIComponent(voucher.code)}/pdf`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Stáhnout PDF
-                  </a>
-                ) : (
-                  "Zatím nevygenerováno"
-                )}
+                <span className="admin-voucher-drawer-pdf-actions">
+                  {voucher.pdfUrl ||
+                  voucher.shopId === "lss" ||
+                  voucher.shopId === "bistrocentral" ? (
+                    <a
+                      className="admin-voucher-drawer-pdf-link"
+                      href={`/api/admin/sold-vouchers/${encodeURIComponent(voucher.code)}/pdf`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Stáhnout PDF
+                    </a>
+                  ) : (
+                    <span>Zatím nevygenerováno</span>
+                  )}
+                  {allowResendEmail &&
+                  (voucher.email?.trim() || voucher.deliveryEmail?.trim()) ? (
+                    <button
+                      type="button"
+                      className="admin-voucher-drawer-pdf-link admin-voucher-drawer-resend-btn"
+                      onClick={() => void handleResendEmail()}
+                      disabled={resendBusy || actionBusy}
+                    >
+                      {resendBusy ? "Odesílám…" : "Odeslat e-mailem znovu"}
+                    </button>
+                  ) : null}
+                </span>
               </dd>
             </div>
             {voucher.shippingAddress ? (
@@ -1230,6 +1598,159 @@ function AdminVoucherDrawerPanel({
               disabled={trackingBusy}
               aria-label="Podací číslo"
             />
+          </AdminActionModal>
+
+          <AdminActionModal
+            open={actionModal === "customer"}
+            title="Upravit zákazníka"
+            description={
+              <>
+                Poukaz <strong>{voucher.code}</strong>
+              </>
+            }
+            confirmLabel="Uložit"
+            busy={contactBusy}
+            confirmDisabled={!customerDraft.trim()}
+            error={actionError}
+            onConfirm={() => void handleContactSubmit("customer")}
+            onClose={closeActionModal}
+          >
+            <input
+              type="text"
+              value={customerDraft}
+              onChange={(event) => setCustomerDraft(event.target.value)}
+              maxLength={120}
+              disabled={contactBusy}
+              aria-label="Jméno zákazníka"
+            />
+          </AdminActionModal>
+
+          <AdminActionModal
+            open={actionModal === "email"}
+            title="Upravit e-mail"
+            description={
+              <>
+                Poukaz <strong>{voucher.code}</strong>
+              </>
+            }
+            confirmLabel="Uložit"
+            busy={contactBusy}
+            confirmDisabled={!emailDraft.trim()}
+            error={actionError}
+            onConfirm={() => void handleContactSubmit("email")}
+            onClose={closeActionModal}
+          >
+            <input
+              type="email"
+              value={emailDraft}
+              onChange={(event) => setEmailDraft(event.target.value)}
+              maxLength={200}
+              disabled={contactBusy}
+              aria-label="E-mail zákazníka"
+            />
+          </AdminActionModal>
+
+          <AdminActionModal
+            open={actionModal === "phone"}
+            title="Upravit telefon"
+            description={
+              <>
+                Poukaz <strong>{voucher.code}</strong>
+              </>
+            }
+            confirmLabel="Uložit"
+            busy={contactBusy}
+            error={actionError}
+            onConfirm={() => void handleContactSubmit("phone")}
+            onClose={closeActionModal}
+          >
+            <input
+              type="tel"
+              value={phoneDraft}
+              onChange={(event) => setPhoneDraft(event.target.value)}
+              maxLength={40}
+              disabled={contactBusy}
+              aria-label="Telefon"
+            />
+          </AdminActionModal>
+
+          <AdminActionModal
+            open={actionModal === "recipient"}
+            title="Upravit příjemce"
+            description={
+              <>
+                Poukaz <strong>{voucher.code}</strong>
+              </>
+            }
+            confirmLabel="Uložit"
+            busy={contactBusy}
+            error={actionError}
+            onConfirm={() => void handleContactSubmit("recipient")}
+            onClose={closeActionModal}
+          >
+            <input
+              type="text"
+              value={recipientDraft}
+              onChange={(event) => setRecipientDraft(event.target.value)}
+              maxLength={120}
+              disabled={contactBusy}
+              aria-label="Jméno příjemce"
+            />
+          </AdminActionModal>
+
+          <AdminActionModal
+            open={actionModal === "value"}
+            title={
+              voucher.itemKind === "experience"
+                ? "Upravit zážitek"
+                : "Upravit hodnotu"
+            }
+            description={
+              <>
+                Poukaz <strong>{voucher.code}</strong>. Změna je možná jen u
+                neuplatněného poukazu.
+              </>
+            }
+            confirmLabel="Uložit"
+            busy={valueBusy}
+            confirmDisabled={
+              voucher.itemKind === "experience"
+                ? !experienceIdDraft
+                : !valueAmountDraft.trim()
+            }
+            error={actionError}
+            onConfirm={() => void handleValueSubmit()}
+            onClose={closeActionModal}
+          >
+            {voucher.itemKind === "experience" ? (
+              experienceOptions.length > 0 ? (
+                <AdminSelect
+                  ariaLabel="Zážitek"
+                  value={experienceIdDraft}
+                  options={experienceOptions.map((option) => ({
+                    value: option.value,
+                    label: option.label,
+                  }))}
+                  onChange={setExperienceIdDraft}
+                />
+              ) : (
+                <p>Načítám zážitky…</p>
+              )
+            ) : (
+              <label>
+                <span>Hodnota (Kč)</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  step={1}
+                  value={valueAmountDraft}
+                  onChange={(event) => setValueAmountDraft(event.target.value)}
+                  disabled={valueBusy}
+                  aria-label="Hodnota v Kč"
+                />
+              </label>
+            )}
           </AdminActionModal>
 
           {footerCta ? (
