@@ -3148,10 +3148,10 @@
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0 0.95rem;
-  border: 1px solid var(--admin-line);
+  border: 1px solid var(--admin-line, #e6e6e6);
   border-radius: 12px;
-  background: var(--admin-bg);
-  color: var(--admin-fg);
+  background: var(--admin-bg, #f4f4f4);
+  color: var(--admin-fg, #0a0a0a);
   font: inherit;
   font-size: 0.95rem;
   line-height: 1;
@@ -3163,7 +3163,7 @@
 
 .admin-select-trigger:hover,
 .admin-select.is-open .admin-select-trigger {
-  border-color: var(--admin-fg);
+  border-color: var(--admin-fg, #0a0a0a);
 }
 
 .admin-select-trigger-label {
@@ -3184,7 +3184,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--admin-muted);
+  color: var(--admin-muted, #6b6b6b);
 }
 
 .admin-select-chevron {
@@ -6446,7 +6446,18 @@ tr.is-undone-redemption td {
 }
 
 /* ---- Jednotný středový modal akcí poukazu (AdminActionModal) ---- */
+/* Overlay je portal na body mimo .admin-app — stejné tokeny jako zbytek admin UI. */
 .admin-modal-overlay {
+  --admin-bg: #f4f4f4;
+  --admin-surface: #ffffff;
+  --admin-fg: #0a0a0a;
+  --admin-muted: #6b6b6b;
+  --admin-line: #e6e6e6;
+  --admin-soft: #f0f0f0;
+  --admin-hover: #f7f7f7;
+  --admin-accent: #0a0a0a;
+  --admin-accent-fg: #ffffff;
+  --admin-control-ink-nudge: 0px;
   position: fixed;
   inset: 0;
   z-index: 1100;
@@ -6455,6 +6466,7 @@ tr.is-undone-redemption td {
   justify-content: center;
   padding: 16px;
   background: rgba(10, 10, 10, 0.45);
+  font-family: var(--font-body, inherit);
 }
 
 .admin-modal {
