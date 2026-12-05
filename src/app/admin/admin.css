@@ -3212,17 +3212,21 @@
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
-  border: 1px solid var(--admin-line);
+  border: 1px solid var(--admin-line, #e6e6e6);
   border-radius: 12px;
-  background: var(--admin-surface);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.1);
+  background: var(--admin-surface, #ffffff);
+  color: var(--admin-fg, #0a0a0a);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
   overflow: auto;
 }
 
 .admin-select-menu.is-fixed {
   right: auto;
-  /* Nad AdminActionModal overlay (1100), menu je v portalu na body */
+  /* Portal na body — mimo .admin, CSS variables tu nejsou */
   z-index: 1300;
+  background: #ffffff;
+  border-color: #e6e6e6;
+  color: #0a0a0a;
 }
 
 .admin-modal-body .admin-field {
@@ -3251,9 +3255,9 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--admin-fg);
+  color: inherit;
   display: block;
-  padding: calc(0.78rem + var(--admin-control-ink-nudge)) 0.8rem 0.78rem;
+  padding: calc(0.78rem + var(--admin-control-ink-nudge, 0px)) 0.8rem 0.78rem;
   font: inherit;
   font-size: 0.92rem;
   line-height: 1.2;
@@ -3264,7 +3268,16 @@
 
 .admin-select-option:hover,
 .admin-select-option.is-selected {
-  background: color-mix(in srgb, var(--admin-bg) 55%, var(--admin-surface));
+  background: color-mix(
+    in srgb,
+    var(--admin-bg, #f4f4f4) 55%,
+    var(--admin-surface, #ffffff)
+  );
+}
+
+.admin-select-menu.is-fixed .admin-select-option:hover,
+.admin-select-menu.is-fixed .admin-select-option.is-selected {
+  background: #f0f0f0;
 }
 
 .admin-amount-grid {
