@@ -1148,12 +1148,32 @@ function AdminVoucherDrawerPanel({
             !/^Poukaz\b/i.test(voucher.product.trim()) ? (
               <div>
                 <dt>Produkt</dt>
-                <dd>{voucher.product}</dd>
+                <dd>
+                  <span className="admin-voucher-note-value">
+                    {voucher.product}
+                    {allowEditValue ? (
+                      <EditFieldButton
+                        label="Upravit typ a hodnotu poukazu"
+                        onClick={() => openActionModal("value")}
+                      />
+                    ) : null}
+                  </span>
+                </dd>
               </div>
             ) : null}
             <div>
               <dt>Hodnota</dt>
-              <dd>{formatCzk(voucher.unitPriceCzk ?? 0)}</dd>
+              <dd>
+                <span className="admin-voucher-note-value">
+                  {formatCzk(voucher.unitPriceCzk ?? 0)}
+                  {allowEditValue ? (
+                    <EditFieldButton
+                      label="Upravit typ a hodnotu poukazu"
+                      onClick={() => openActionModal("value")}
+                    />
+                  ) : null}
+                </span>
+              </dd>
             </div>
             {voucher.itemKind === "amount" &&
             voucher.remainingCzk != null &&
