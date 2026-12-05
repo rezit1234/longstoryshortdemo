@@ -19,6 +19,11 @@ import {
   type SoldVoucherRow,
 } from "@/lib/sold-vouchers";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  experienceSupportsSeatQuantity,
+  redeemablePartsForExperienceId,
+  SEAT_QUANTITY_MIN,
+} from "@/lib/voucher-redemption";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -118,6 +123,8 @@ export async function PATCH(
     recipientName?: string | null;
     unitPriceCzk?: number;
     productName?: string;
+    itemKind?: "amount" | "experience";
+    experienceId?: string;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -136,9 +143,11 @@ export async function PATCH(
   const hasRecipientName = body.recipientName !== undefined;
   const hasUnitPrice = body.unitPriceCzk !== undefined;
   const hasProductName = body.productName !== undefined;
+  const hasItemKind =
+    body.itemKind === "amount" || body.itemKind === "experience";
   const hasContact =
     hasCustomer || hasEmail || hasPhone || hasRecipientName;
-  const hasValue = hasUnitPrice || hasProductName;
+  const hasValue = hasUnitPrice || hasProductName || hasItemKind;
 
   if (
     !hasStatus &&
@@ -404,15 +413,67 @@ export async function PATCH(
     }
     if (hasUnitPrice && unitPriceValue != null) {
       patch.unit_price_czk = unitPriceValue;
-      if (current.item_kind !== "experience") {
-        patch.remaining_czk = unitPriceValue;
-        if (!hasProductName) {
-          patch.product_name = `Poukaz ${unitPriceValue.toLocaleString("cs-CZ")} Kč`;
-        }
-      }
     }
     if (hasProductName && productNameValue) {
       patch.product_name = productNameValue;
+    }
+
+    const nextKind = hasItemKind
+      ? body.itemKind
+      : current.item_kind === "experience"
+        ? "experience"
+        : "amount";
+
+    if (hasValue) {
+      patch.item_kind = nextKind;
+      if (nextKind === "amount") {
+        const amount =
+          unitPriceValue ??
+          (Number.isFinite(Number(current.unit_price_czk))
+            ? Math.round(Number(current.unit_price_czk))
+            : null);
+        if (amount == null || amount <= 0) {
+          return NextResponse.json(
+            { error: "Neplatná hodnota poukazu." },
+            { status: 400 },
+          );
+        }
+        patch.unit_price_czk = amount;
+        patch.remaining_czk = amount;
+        patch.product_name =
+          productNameValue ??
+          `Poukaz ${amount.toLocaleString("cs-CZ")} Kč`;
+        patch.seats = null;
+        patch.remaining_seats = null;
+        patch.redeemable_parts = null;
+      } else {
+        const experienceId =
+          typeof body.experienceId === "string"
+            ? body.experienceId.trim()
+            : "";
+        if (!productNameValue) {
+          return NextResponse.json(
+            { error: "Vyberte zážitek." },
+            { status: 400 },
+          );
+        }
+        patch.product_name = productNameValue;
+        if (unitPriceValue != null) {
+          patch.unit_price_czk = unitPriceValue;
+        }
+        patch.remaining_czk = null;
+        if (experienceId && experienceSupportsSeatQuantity(experienceId)) {
+          patch.seats = SEAT_QUANTITY_MIN;
+          patch.remaining_seats = SEAT_QUANTITY_MIN;
+          patch.redeemable_parts = null;
+        } else {
+          patch.seats = null;
+          patch.remaining_seats = null;
+          patch.redeemable_parts = experienceId
+            ? redeemablePartsForExperienceId(experienceId)
+            : null;
+        }
+      }
     }
 
     if (hasStatus && status) {

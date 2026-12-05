@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { createPortal } from "react-dom";
 
 type AdminSelectOption = {
   value: string;
@@ -22,6 +30,7 @@ export function AdminSelect({
 }) {
   const listboxId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
   const [menuStyle, setMenuStyle] = useState<CSSProperties | undefined>();
 
@@ -37,14 +46,21 @@ export function AdminSelect({
     function updatePosition() {
       const rect = rootRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const maxHeight = Math.min(280, Math.max(120, window.innerHeight - rect.bottom - 12));
+      const spaceBelow = window.innerHeight - rect.bottom - 12;
+      const spaceAbove = rect.top - 12;
+      const preferBelow = spaceBelow >= 160 || spaceBelow >= spaceAbove;
+      const maxHeight = Math.min(
+        280,
+        Math.max(120, preferBelow ? spaceBelow : spaceAbove),
+      );
       setMenuStyle({
         position: "fixed",
-        top: rect.bottom + 6,
+        top: preferBelow ? rect.bottom + 6 : undefined,
+        bottom: preferBelow ? undefined : window.innerHeight - rect.top + 6,
         left: rect.left,
         width: rect.width,
         maxHeight,
-        zIndex: 200,
+        zIndex: 1300,
       });
     }
 
@@ -55,15 +71,16 @@ export function AdminSelect({
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [open]);
+  }, [open, options.length]);
 
   useEffect(() => {
     if (!open) return;
 
     function handlePointerDown(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target)) return;
+      if (menuRef.current?.contains(target)) return;
+      setOpen(false);
     }
 
     function handleKeyDown(event: KeyboardEvent) {
@@ -83,8 +100,47 @@ export function AdminSelect({
     };
   }, [open]);
 
+  const menu =
+    open && typeof document !== "undefined"
+      ? createPortal(
+          <ul
+            ref={menuRef}
+            className="admin-select-menu is-fixed"
+            id={listboxId}
+            role="listbox"
+            style={menuStyle}
+          >
+            {options.map((option) => (
+              <li key={option.value}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={option.value === value}
+                  title={option.title}
+                  className={
+                    option.value === value
+                      ? "admin-select-option is-selected"
+                      : "admin-select-option"
+                  }
+                  onClick={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                  }}
+                >
+                  {option.label}
+                </button>
+              </li>
+            ))}
+          </ul>,
+          document.body,
+        )
+      : null;
+
   return (
-    <div className={open ? "admin-select is-open" : "admin-select"} ref={rootRef}>
+    <div
+      className={open ? "admin-select is-open" : "admin-select"}
+      ref={rootRef}
+    >
       <button
         type="button"
         className="admin-select-trigger"
@@ -113,37 +169,7 @@ export function AdminSelect({
           </svg>
         </span>
       </button>
-
-      {open ? (
-        <ul
-          className="admin-select-menu is-fixed"
-          id={listboxId}
-          role="listbox"
-          style={menuStyle}
-        >
-          {options.map((option) => (
-            <li key={option.value}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={option.value === value}
-                title={option.title}
-                className={
-                  option.value === value
-                    ? "admin-select-option is-selected"
-                    : "admin-select-option"
-                }
-                onClick={() => {
-                  onChange(option.value);
-                  setOpen(false);
-                }}
-              >
-                {option.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {menu}
     </div>
   );
 }

@@ -402,6 +402,9 @@ function AdminVoucherDrawerPanel({
     voucher.recipientName ?? "",
   );
   const [contactBusy, setContactBusy] = useState(false);
+  const [valueKindDraft, setValueKindDraft] = useState<"amount" | "experience">(
+    voucher.itemKind === "experience" ? "experience" : "amount",
+  );
   const [valueAmountDraft, setValueAmountDraft] = useState(
     String(voucher.unitPriceCzk ?? ""),
   );
@@ -409,6 +412,7 @@ function AdminVoucherDrawerPanel({
   const [experienceOptions, setExperienceOptions] = useState<
     Array<{ value: string; label: string; title: string; price: number }>
   >([]);
+  const [experiencesLoading, setExperiencesLoading] = useState(false);
   const [valueBusy, setValueBusy] = useState(false);
   const [resendBusy, setResendBusy] = useState(false);
 
@@ -476,6 +480,9 @@ function AdminVoucherDrawerPanel({
     setPhoneDraft(voucher.phone ?? "");
     setRecipientDraft(voucher.recipientName ?? "");
     setValueAmountDraft(String(voucher.unitPriceCzk ?? ""));
+    setValueKindDraft(
+      voucher.itemKind === "experience" ? "experience" : "amount",
+    );
   }, [
     voucher.code,
     voucher.validUntilIso,
@@ -484,6 +491,7 @@ function AdminVoucherDrawerPanel({
     voucher.phone,
     voucher.recipientName,
     voucher.unitPriceCzk,
+    voucher.itemKind,
     openParts,
   ]);
 
@@ -658,36 +666,43 @@ function AdminVoucherDrawerPanel({
       } else if (kind === "recipient") {
         setRecipientDraft(voucher.recipientName ?? "");
       } else if (kind === "value") {
+        const initialKind =
+          voucher.itemKind === "experience" ? "experience" : "amount";
+        setValueKindDraft(initialKind);
         setValueAmountDraft(String(voucher.unitPriceCzk ?? ""));
         setExperienceIdDraft("");
-        if (voucher.itemKind === "experience") {
-          void (async () => {
-            try {
-              const response = await fetch(
-                `/api/voucher-settings?shop=${encodeURIComponent(voucher.shopId)}`,
-                { cache: "no-store" },
-              );
-              if (!response.ok) return;
-              const data = (await response.json()) as {
-                settings?: AdminVoucherSettings;
-              };
-              const experiences = data.settings?.experiences ?? [];
-              const options = experiences.map((experience) => ({
-                value: experience.id,
-                label: `${experience.title} · ${formatCzk(experience.price)}`,
-                title: experience.title,
-                price: experience.price,
-              }));
-              setExperienceOptions(options);
-              const match = options.find(
-                (option) => option.title === voucher.product,
-              );
-              setExperienceIdDraft(match?.value ?? options[0]?.value ?? "");
-            } catch {
+        setExperiencesLoading(true);
+        void (async () => {
+          try {
+            const response = await fetch(
+              `/api/voucher-settings?shop=${encodeURIComponent(voucher.shopId)}`,
+              { cache: "no-store" },
+            );
+            if (!response.ok) {
               setExperienceOptions([]);
+              return;
             }
-          })();
-        }
+            const data = (await response.json()) as {
+              settings?: AdminVoucherSettings;
+            };
+            const experiences = data.settings?.experiences ?? [];
+            const options = experiences.map((experience) => ({
+              value: experience.id,
+              label: `${experience.title} · ${formatCzk(experience.price)}`,
+              title: experience.title,
+              price: experience.price,
+            }));
+            setExperienceOptions(options);
+            const match = options.find(
+              (option) => option.title === voucher.product,
+            );
+            setExperienceIdDraft(match?.value ?? options[0]?.value ?? "");
+          } catch {
+            setExperienceOptions([]);
+          } finally {
+            setExperiencesLoading(false);
+          }
+        })();
       }
       setActionModal(kind);
     },
@@ -747,7 +762,7 @@ function AdminVoucherDrawerPanel({
     setValueBusy(true);
     setActionError(null);
     try {
-      if (voucher.itemKind === "experience") {
+      if (valueKindDraft === "experience") {
         const selected = experienceOptions.find(
           (option) => option.value === experienceIdDraft,
         );
@@ -757,6 +772,8 @@ function AdminVoucherDrawerPanel({
         }
         await patchVoucherFields(
           {
+            itemKind: "experience",
+            experienceId: selected.value,
             productName: selected.title,
             unitPriceCzk: selected.price,
           },
@@ -771,7 +788,10 @@ function AdminVoucherDrawerPanel({
           return;
         }
         await patchVoucherFields(
-          { unitPriceCzk: amount },
+          {
+            itemKind: "amount",
+            unitPriceCzk: amount,
+          },
           "Hodnotu se nepodařilo uložit.",
         );
       }
@@ -789,7 +809,7 @@ function AdminVoucherDrawerPanel({
     experienceOptions,
     patchVoucherFields,
     valueAmountDraft,
-    voucher.itemKind,
+    valueKindDraft,
   ]);
 
   const handleResendEmail = useCallback(async () => {
@@ -1075,36 +1095,30 @@ function AdminVoucherDrawerPanel({
                 </span>
               </dd>
             </div>
-            {voucher.itemKind === "experience" ||
-            !/^Poukaz\b/i.test(voucher.product.trim()) ? (
-              <div>
-                <dt>Produkt</dt>
-                <dd>
-                  <span className="admin-voucher-note-value">
-                    {voucher.product}
-                    {allowEditValue && voucher.itemKind === "experience" ? (
-                      <EditFieldButton
-                        label="Upravit zážitek"
-                        onClick={() => openActionModal("value")}
-                      />
-                    ) : null}
-                  </span>
-                </dd>
-              </div>
-            ) : null}
             <div>
-              <dt>Hodnota</dt>
+              <dt>Typ poukazu</dt>
               <dd>
                 <span className="admin-voucher-note-value">
-                  {formatCzk(voucher.unitPriceCzk ?? 0)}
-                  {allowEditValue && voucher.itemKind !== "experience" ? (
+                  {voucher.itemKind === "experience" ? "Zážitek" : "Na částku"}
+                  {allowEditValue ? (
                     <EditFieldButton
-                      label="Upravit hodnotu"
+                      label="Upravit typ a hodnotu poukazu"
                       onClick={() => openActionModal("value")}
                     />
                   ) : null}
                 </span>
               </dd>
+            </div>
+            {voucher.itemKind === "experience" ||
+            !/^Poukaz\b/i.test(voucher.product.trim()) ? (
+              <div>
+                <dt>Produkt</dt>
+                <dd>{voucher.product}</dd>
+              </div>
+            ) : null}
+            <div>
+              <dt>Hodnota</dt>
+              <dd>{formatCzk(voucher.unitPriceCzk ?? 0)}</dd>
             </div>
             {voucher.itemKind === "amount" &&
             voucher.remainingCzk != null &&
@@ -1700,41 +1714,81 @@ function AdminVoucherDrawerPanel({
 
           <AdminActionModal
             open={actionModal === "value"}
-            title={
-              voucher.itemKind === "experience"
-                ? "Upravit zážitek"
-                : "Upravit hodnotu"
-            }
+            title="Upravit poukaz"
             description={
               <>
-                Poukaz <strong>{voucher.code}</strong>. Změna je možná jen u
-                neuplatněného poukazu.
+                Poukaz <strong>{voucher.code}</strong>. Můžete přepnout mezi
+                zážitkem a částkou. Jen u neuplatněného poukazu.
               </>
             }
             confirmLabel="Uložit"
             busy={valueBusy}
             confirmDisabled={
-              voucher.itemKind === "experience"
-                ? !experienceIdDraft
+              valueKindDraft === "experience"
+                ? !experienceIdDraft || experiencesLoading
                 : !valueAmountDraft.trim()
             }
             error={actionError}
             onConfirm={() => void handleValueSubmit()}
             onClose={closeActionModal}
           >
-            {voucher.itemKind === "experience" ? (
-              experienceOptions.length > 0 ? (
-                <AdminSelect
-                  ariaLabel="Zážitek"
-                  value={experienceIdDraft}
-                  options={experienceOptions.map((option) => ({
-                    value: option.value,
-                    label: option.label,
-                  }))}
-                  onChange={setExperienceIdDraft}
-                />
-              ) : (
+            <div className="admin-field">
+              <span>Typ poukazu</span>
+              <div
+                className={
+                  valueKindDraft === "amount"
+                    ? "admin-add-voucher-tabs is-amount"
+                    : "admin-add-voucher-tabs"
+                }
+                role="tablist"
+                aria-label="Typ poukazu"
+              >
+                <span className="admin-add-voucher-tabs-indicator" aria-hidden />
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={valueKindDraft === "experience"}
+                  className={
+                    valueKindDraft === "experience" ? "is-active" : undefined
+                  }
+                  disabled={valueBusy}
+                  onClick={() => setValueKindDraft("experience")}
+                >
+                  Zážitek
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={valueKindDraft === "amount"}
+                  className={
+                    valueKindDraft === "amount" ? "is-active" : undefined
+                  }
+                  disabled={valueBusy}
+                  onClick={() => setValueKindDraft("amount")}
+                >
+                  Na částku
+                </button>
+              </div>
+            </div>
+
+            {valueKindDraft === "experience" ? (
+              experiencesLoading ? (
                 <p>Načítám zážitky…</p>
+              ) : experienceOptions.length > 0 ? (
+                <div className="admin-field">
+                  <span>Zážitek</span>
+                  <AdminSelect
+                    ariaLabel="Zážitek"
+                    value={experienceIdDraft}
+                    options={experienceOptions.map((option) => ({
+                      value: option.value,
+                      label: option.label,
+                    }))}
+                    onChange={setExperienceIdDraft}
+                  />
+                </div>
+              ) : (
+                <p>Pro tento obchod nejsou nastavené žádné zážitky.</p>
               )
             ) : (
               <label>

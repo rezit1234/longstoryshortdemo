@@ -3221,7 +3221,22 @@
 
 .admin-select-menu.is-fixed {
   right: auto;
-  z-index: 200;
+  /* Nad AdminActionModal overlay (1100), menu je v portalu na body */
+  z-index: 1300;
+}
+
+.admin-modal-body .admin-field {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-modal-body .admin-field > span {
+  font-size: 0.88rem;
+  color: #333;
+}
+
+.admin-modal-body .admin-add-voucher-tabs {
+  margin-top: 0.15rem;
 }
 
 .admin-select-menu > li {
