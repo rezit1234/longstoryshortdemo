@@ -222,6 +222,7 @@ button {
 }
 
 .shop-hero {
+  position: relative;
   margin: 0;
 }
 
@@ -256,7 +257,8 @@ button {
 .shop-hero-media {
   position: relative;
   width: 100%;
-  aspect-ratio: 4 / 3;
+  /* Širší obdélník — méně výšky pro banner, víc místa na nabídku. */
+  aspect-ratio: 16 / 9;
   overflow: hidden;
   /* Match photo top - dark bg was showing as a hairline under border-radius AA */
   background: #f3f0ea;
@@ -790,7 +792,8 @@ button {
   clip-path: inset(0 0 0 calc(50% - 1px));
 }
 
-.checkout-back {
+.checkout-back,
+.shop-site-back {
   appearance: none;
   position: absolute;
   top: 0.85rem;
@@ -810,19 +813,22 @@ button {
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--fg);
+  text-decoration: none;
   backdrop-filter: blur(8px);
   transition:
     border-color 160ms ease,
     background 160ms ease;
 }
 
-.checkout-back-icon {
+.checkout-back-icon,
+.shop-site-back-icon {
   width: 0.95rem;
   height: 0.95rem;
   flex-shrink: 0;
 }
 
-.checkout-back:hover {
+.checkout-back:hover,
+.shop-site-back:hover {
   border-color: var(--fg);
   background: #fff;
 }

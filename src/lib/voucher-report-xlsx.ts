@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
+import { REPORT_PAYMENT_FILTER_LABELS } from "@/lib/voucher-payment-method";
 import {
-  computeVatBreakdownFromLabel,
+  computeVatBreakdownForVoucher,
   reportShopLabel,
   shopLineLabel,
   type VoucherReport,
@@ -49,6 +50,10 @@ function activityLabel(activity: VoucherReport["activity"]) {
   return "Vystavení i uplatnění";
 }
 
+function paymentFilterLabel(payment: VoucherReport["payment"]) {
+  return REPORT_PAYMENT_FILTER_LABELS[payment] ?? payment;
+}
+
 type ReportMoneyTotals = {
   count: number;
   active: number;
@@ -74,7 +79,11 @@ function computeReportMoneyTotals(report: VoucherReport): ReportMoneyTotals {
     else if (row.status === "Uplatněný") redeemed += 1;
     else if (row.status === "Expirovaný") expired += 1;
 
-    const vat = computeVatBreakdownFromLabel(row.amountCzk, row.vatLabel);
+    const vat = computeVatBreakdownForVoucher(
+      row.amountCzk,
+      row.vatLabel,
+      row.vatBreakdown,
+    );
     amountWithVatCzk += vat.amountWithVatCzk;
     if (vat.amountExVatCzk == null || vat.vatAmountCzk == null) {
       incompleteVatCount += 1;
@@ -230,6 +239,7 @@ export async function buildVoucherReportWorkbook(
     { header: "Obchod", key: "shop" },
     { header: "Prodej", key: "soldAt" },
     { header: "Stav", key: "status" },
+    { header: "Platba", key: "payment" },
     { header: "Bez DPH (Kč)", key: "amountExVat" },
     { header: "DPH (Kč)", key: "vatAmount" },
     { header: "S DPH (Kč)", key: "amountWithVat" },
@@ -243,13 +253,18 @@ export async function buildVoucherReportWorkbook(
   const moneyTotals = computeReportMoneyTotals(report);
 
   for (const row of report.vouchers) {
-    const vat = computeVatBreakdownFromLabel(row.amountCzk, row.vatLabel);
+    const vat = computeVatBreakdownForVoucher(
+      row.amountCzk,
+      row.vatLabel,
+      row.vatBreakdown,
+    );
     const excelRow = vouchersSheet.addRow({
       code: row.code,
       variant: row.variantName,
       shop: shopLineLabel(row.shopId),
       soldAt: parseSoldAtDate(row.soldAt),
       status: row.status,
+      payment: row.paymentLabel ?? "Platební brána",
       amountExVat: vat.amountExVatCzk,
       vatAmount: vat.vatAmountCzk,
       amountWithVat: vat.amountWithVatCzk,
@@ -270,8 +285,9 @@ export async function buildVoucherReportWorkbook(
   autofitColumns(vouchersSheet, { lastRow: vouchersLastDataRow, maxWidth: 24 });
   vouchersSheet.getColumn(1).width = Math.min(vouchersSheet.getColumn(1).width ?? 14, 16);
   vouchersSheet.getColumn(6).width = 14;
-  vouchersSheet.getColumn(7).width = 12;
-  vouchersSheet.getColumn(8).width = 14;
+  vouchersSheet.getColumn(7).width = 14;
+  vouchersSheet.getColumn(8).width = 12;
+  vouchersSheet.getColumn(9).width = 14;
 
   // Součet pod filtrem, ať zůstane vidět i po filtrování řádků.
   vouchersSheet.addRow([]);
@@ -281,23 +297,24 @@ export async function buildVoucherReportWorkbook(
     "",
     "",
     "",
+    "",
     moneyTotals.amountExVatCzk,
     moneyTotals.vatAmountCzk,
     moneyTotals.amountWithVatCzk,
   ]);
   styleTotalRow(vouchersTotalRow);
-  for (const col of [1, 2, 6, 7, 8] as const) {
+  for (const col of [1, 2, 7, 8, 9] as const) {
     const cell = vouchersTotalRow.getCell(col);
     cell.fill = TOTAL_FILL;
     cell.font = { bold: true, name: "Calibri", size: 11 };
     cell.alignment = {
       vertical: "middle",
-      horizontal: col >= 6 ? "right" : "left",
+      horizontal: col >= 7 ? "right" : "left",
     };
   }
-  setMoneyCell(vouchersTotalRow.getCell(6), moneyTotals.amountExVatCzk);
-  setMoneyCell(vouchersTotalRow.getCell(7), moneyTotals.vatAmountCzk);
-  setMoneyCell(vouchersTotalRow.getCell(8), moneyTotals.amountWithVatCzk);
+  setMoneyCell(vouchersTotalRow.getCell(7), moneyTotals.amountExVatCzk);
+  setMoneyCell(vouchersTotalRow.getCell(8), moneyTotals.vatAmountCzk);
+  setMoneyCell(vouchersTotalRow.getCell(9), moneyTotals.amountWithVatCzk);
 
   const summarySheet = workbook.addWorksheet("Souhrn DPH", {
     views: [{ state: "frozen", ySplit: 1, activeCell: "A2" }],
@@ -364,6 +381,11 @@ export async function buildVoucherReportWorkbook(
   addSummaryKv(totalsSheet, "Období do", report.to);
   addSummaryKv(totalsSheet, "Obchod", reportShopLabel(report.shop));
   addSummaryKv(totalsSheet, "Aktivita", activityLabel(report.activity));
+  addSummaryKv(
+    totalsSheet,
+    "Platba",
+    paymentFilterLabel(report.payment ?? "sold"),
+  );
   if (report.userLabel) {
     addSummaryKv(totalsSheet, "Uživatel", report.userLabel);
   }
@@ -393,7 +415,7 @@ export async function buildVoucherReportWorkbook(
     addSummaryKv(
       totalsSheet,
       "Poznámka",
-      `U ${moneyTotals.incompleteVatCount} poukazů nelze spočítat DPH (kombinovaná sazba / legacy) — v součtech bez DPH a DPH chybí.`,
+      `U ${moneyTotals.incompleteVatCount} poukazů nelze spočítat DPH (chybí snapshot / legacy) — v součtech bez DPH a DPH chybí.`,
     );
     totalsSheet.getRow(totalsSheet.rowCount).getCell(2).alignment = {
       wrapText: true,

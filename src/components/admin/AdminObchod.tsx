@@ -24,9 +24,9 @@ import { useAdminUser } from "./AdminUserProvider";
 import { IconPlus } from "./icons";
 
 const VALIDITY_OPTIONS = [
-  { value: "6", label: "6 měsíců" },
-  { value: "12", label: "12 měsíců" },
-  { value: "24", label: "24 měsíců" },
+  { value: "6", label: "6 měsíců (do konce měsíce)" },
+  { value: "12", label: "12 měsíců (do konce měsíce)" },
+  { value: "24", label: "24 měsíců (do konce měsíce)" },
 ];
 
 const AUTOSAVE_DELAY_MS = 900;
@@ -605,8 +605,9 @@ export function AdminObchod({
       <section className="admin-panel admin-shop-panel">
         <h2>Obecné</h2>
         <p className="admin-section-lead">
-          Platnost platí pro všechny varianty poukazů. Kódy mají celkem 7 znaků
-          včetně prefixu (LSSXXXX / BCXXXXX), bez pomlčky.
+          Platnost platí pro všechny varianty poukazů a vždy končí posledním dnem
+          měsíce (např. nákup 5. 12. → platnost do 31. 12. za rok). Kódy mají
+          celkem 7 znaků včetně prefixu (LSSXXXX / BCXXXXX), bez pomlčky.
         </p>
 
         <div className="admin-field-row">
@@ -772,7 +773,8 @@ export function AdminObchod({
         <h2>Způsoby doručení</h2>
         <p className="admin-section-lead">
           Zapněte metody ve widgetu. Po zapnutí se rozbalí nastavení příplatku.
-          Alespoň jedna metoda musí zůstat aktivní.
+          Alespoň jedna metoda musí zůstat aktivní. U jednotlivých zážitků můžete
+          doručení dál omezit (např. jen vyzvednutí na recepci).
         </p>
 
         <div className="admin-delivery-methods">

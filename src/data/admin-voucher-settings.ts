@@ -311,6 +311,21 @@ function formatVatPercent(rate: number) {
   return `${text} %`;
 }
 
+export type DeliveryMethodId = "email" | "post" | "pickup";
+
+/** Zapnuté způsoby doručení poukazu ve widgetu (per shop / per produkt). */
+export type DeliveryMethodsSettings = {
+  email: boolean;
+  post: boolean;
+  pickup: boolean;
+};
+
+export const DEFAULT_DELIVERY_METHODS: DeliveryMethodsSettings = {
+  email: true,
+  post: true,
+  pickup: true,
+};
+
 export type AdminExperienceForm = {
   id: string;
   title: string;
@@ -319,6 +334,8 @@ export type AdminExperienceForm = {
   price: number;
   vat: ExperienceVatSettings;
   description: string;
+  /** Které způsoby doručení tento produkt podporuje (průnik s nastavením obchodu). */
+  deliveryMethods: DeliveryMethodsSettings;
   checkoutPreview: ExperienceGalleryImage[];
   gallery: ExperienceGalleryImage[];
   infoLinks: ExperienceInfoLink[];
@@ -344,6 +361,7 @@ export function createEmptyExperience(): AdminExperienceForm {
     price: 0,
     vat: { ...DEFAULT_EXPERIENCE_VAT },
     description: "",
+    deliveryMethods: { ...DEFAULT_DELIVERY_METHODS },
     checkoutPreview: [],
     gallery: [],
     infoLinks: [{ label: "", href: "" }],
@@ -380,21 +398,6 @@ function defaultVatForSeedExperience(
   return { ...DEFAULT_EXPERIENCE_VAT, singleRate: 12 };
 }
 
-export type DeliveryMethodId = "email" | "post" | "pickup";
-
-/** Zapnuté způsoby doručení poukazu ve widgetu (per shop). */
-export type DeliveryMethodsSettings = {
-  email: boolean;
-  post: boolean;
-  pickup: boolean;
-};
-
-export const DEFAULT_DELIVERY_METHODS: DeliveryMethodsSettings = {
-  email: true,
-  post: true,
-  pickup: true,
-};
-
 export type AdminVoucherSettings = {
   validityMonths: number;
   amountSlots: (number | null)[];
@@ -430,6 +433,7 @@ export function createInitialVoucherSettings(
         price: experience.price,
         vat: defaultVatForSeedExperience(experience.id, experience.price),
         description: experience.description,
+        deliveryMethods: { ...DEFAULT_DELIVERY_METHODS },
         checkoutPreview: defaultCheckoutPreviewForExperienceId(experience.id),
         gallery: (experience.gallery ?? []).slice(0, MAX_GALLERY_IMAGES),
         infoLinks:
@@ -480,10 +484,36 @@ export function normalizeDeliveryMethods(
 
 export function enabledDeliveryMethods(
   methods: DeliveryMethodsSettings,
+  options?: { allowEmpty?: boolean },
 ): DeliveryMethodId[] {
   const ids: DeliveryMethodId[] = [];
   if (methods.email) ids.push("email");
   if (methods.post) ids.push("post");
   if (methods.pickup) ids.push("pickup");
-  return ids.length > 0 ? ids : (["email"] as DeliveryMethodId[]);
+  if (ids.length > 0) return ids;
+  return options?.allowEmpty ? [] : (["email"] as DeliveryMethodId[]);
+}
+
+/** Průnik globálních metod obchodu a metod konkrétního produktu. */
+export function intersectDeliveryMethods(
+  shop: DeliveryMethodsSettings,
+  product: DeliveryMethodsSettings,
+): DeliveryMethodsSettings {
+  return {
+    email: shop.email && product.email,
+    post: shop.post && product.post,
+    pickup: shop.pickup && product.pickup,
+  };
+}
+
+/**
+ * Dostupné doručení v checkoutu: shop ∩ produkt.
+ * U poukazů na částku (bez product) platí jen nastavení obchodu.
+ */
+export function resolveCheckoutDeliveryMethods(
+  shop: DeliveryMethodsSettings,
+  product?: DeliveryMethodsSettings | null,
+): DeliveryMethodsSettings {
+  if (!product) return shop;
+  return intersectDeliveryMethods(shop, product);
 }

@@ -4,9 +4,24 @@ import {
   type AdminVoucherSettings,
   type ShopId,
 } from "@/data/admin-voucher-settings";
-import { normalizeVoucherSettings } from "@/lib/voucher-settings";
-
 import type { StaffActivityRow } from "@/lib/admin-staff-activity";
+import {
+  parseReportPaymentFilter,
+  reportPaymentLabel,
+  type ManualPaymentMethod,
+  type ReportPaymentFilter,
+} from "@/lib/voucher-payment-method";
+import { normalizeVoucherSettings } from "@/lib/voucher-settings";
+import {
+  formatVatRateMetric,
+  parseVatBreakdown,
+  sumVatBreakdownParts,
+  type VatBreakdownPart,
+  type VatMoneyBreakdown as VatMoneyFromParts,
+} from "@/lib/voucher-vat";
+
+export type { ReportPaymentFilter, VatBreakdownPart };
+export { parseReportPaymentFilter, reportPaymentLabel };
 
 export type ReportShopFilter = "all" | ShopId;
 export type ReportTaxRegime = "vouchy" | "legacy";
@@ -33,6 +48,11 @@ export type SoldVoucherRecord = {
   amountCzk: number;
   vatLabel: string;
   taxRegime: ReportTaxRegime;
+  paymentMethod?: ManualPaymentMethod | null;
+  paymentMethodNote?: string | null;
+  paymentLabel?: string | null;
+  /** Snapshot DPH při vydání; null u starších / legacy bez backfille. */
+  vatBreakdown?: VatBreakdownPart[] | null;
   issuedByName?: string | null;
   redeemedByName?: string | null;
 };
@@ -52,6 +72,7 @@ export type VoucherReport = {
   userId: string | null;
   userLabel: string | null;
   activity: ReportActivityFilter;
+  payment: ReportPaymentFilter;
   isDemo: boolean;
   summary: { sold: number; redeemed: number; revenueCzk: number };
   aggregateRows: ReportAggregateRow[];
@@ -65,6 +86,7 @@ export type ReportQuery = {
   shop: ReportShopFilter;
   userId?: string | null;
   activity?: ReportActivityFilter;
+  payment?: ReportPaymentFilter;
 };
 
 /**
@@ -84,6 +106,8 @@ export type VatMoneyBreakdown = {
   amountExVatCzk: number | null;
   /** Částka DPH. Null = nelze spolehlivě spočítat. */
   vatAmountCzk: number | null;
+  /** Rozpad po sazbách, pokud je k dispozici. */
+  parts: VatBreakdownPart[];
 };
 
 /**
@@ -108,6 +132,14 @@ export function computeVatBreakdownFromLabel(
       amountWithVatCzk: gross,
       amountExVatCzk: gross,
       vatAmountCzk: 0,
+      parts: [
+        {
+          rate: 0,
+          amountWithVatCzk: gross,
+          amountExVatCzk: gross,
+          vatAmountCzk: 0,
+        },
+      ],
     };
   }
 
@@ -116,15 +148,17 @@ export function computeVatBreakdownFromLabel(
       amountWithVatCzk: gross,
       amountExVatCzk: null,
       vatAmountCzk: null,
+      parts: [],
     };
   }
 
-  // Kombinovaná sazba ("12 % + 21 %") — bez rozpadu částek neumíme spočítat.
+  // Kombinovaná sazba ("12 % + 21 %") — bez snapshotu neumíme spočítat.
   if (label.includes("+")) {
     return {
       amountWithVatCzk: gross,
       amountExVatCzk: null,
       vatAmountCzk: null,
+      parts: [],
     };
   }
 
@@ -134,6 +168,7 @@ export function computeVatBreakdownFromLabel(
       amountWithVatCzk: gross,
       amountExVatCzk: null,
       vatAmountCzk: null,
+      parts: [],
     };
   }
 
@@ -143,6 +178,7 @@ export function computeVatBreakdownFromLabel(
       amountWithVatCzk: gross,
       amountExVatCzk: null,
       vatAmountCzk: null,
+      parts: [],
     };
   }
   if (rate === 0) {
@@ -150,15 +186,80 @@ export function computeVatBreakdownFromLabel(
       amountWithVatCzk: gross,
       amountExVatCzk: gross,
       vatAmountCzk: 0,
+      parts: [
+        {
+          rate: 0,
+          amountWithVatCzk: gross,
+          amountExVatCzk: gross,
+          vatAmountCzk: 0,
+        },
+      ],
     };
   }
 
   const amountExVatCzk = Math.round(gross / (1 + rate / 100));
+  const vatAmountCzk = gross - amountExVatCzk;
   return {
     amountWithVatCzk: gross,
     amountExVatCzk,
-    vatAmountCzk: gross - amountExVatCzk,
+    vatAmountCzk,
+    parts: [
+      {
+        rate,
+        amountWithVatCzk: gross,
+        amountExVatCzk,
+        vatAmountCzk,
+      },
+    ],
   };
+}
+
+/**
+ * Preferuje snapshot `vatBreakdown`; jinak fallback na label.
+ * Pokud se liší reportovaná částka (např. částečné uplatnění ceniny),
+ * části se proporcionálně přepočítají.
+ */
+export function computeVatBreakdownForVoucher(
+  amountWithVatCzk: number,
+  vatLabel: string,
+  vatBreakdown?: VatBreakdownPart[] | null,
+): VatMoneyBreakdown {
+  const gross = Math.max(0, Math.round(Number(amountWithVatCzk) || 0));
+  const parts =
+    Array.isArray(vatBreakdown) && vatBreakdown.length > 0
+      ? vatBreakdown
+      : parseVatBreakdown(vatBreakdown);
+  if (parts && parts.length > 0) {
+    const summed: VatMoneyFromParts = sumVatBreakdownParts(parts);
+    if (summed.amountWithVatCzk === gross || summed.amountWithVatCzk <= 0) {
+      return {
+        amountWithVatCzk: summed.amountWithVatCzk,
+        amountExVatCzk: summed.amountExVatCzk,
+        vatAmountCzk: summed.vatAmountCzk,
+        parts: summed.parts,
+      };
+    }
+    // Proporční škálování (typicky zbývající / uplatněná částka ceniny).
+    const scale = gross / summed.amountWithVatCzk;
+    const scaledParts = parts.map((part) => {
+      const amountWithVat = Math.round(part.amountWithVatCzk * scale);
+      const amountExVat = Math.round(part.amountExVatCzk * scale);
+      return {
+        rate: part.rate,
+        amountWithVatCzk: amountWithVat,
+        amountExVatCzk: amountExVat,
+        vatAmountCzk: Math.max(0, amountWithVat - amountExVat),
+      };
+    });
+    const scaled = sumVatBreakdownParts(scaledParts);
+    return {
+      amountWithVatCzk: gross,
+      amountExVatCzk: scaled.amountExVatCzk,
+      vatAmountCzk: scaled.vatAmountCzk,
+      parts: scaled.parts,
+    };
+  }
+  return computeVatBreakdownFromLabel(gross, vatLabel);
 }
 
 function toInputDate(date: Date) {
@@ -329,6 +430,18 @@ export function buildMockSoldVouchers(
           ? "Expirovaný"
           : "Aktivní";
 
+    const paymentRoll = rand();
+    const paymentMethod: ManualPaymentMethod | null =
+      paymentRoll < 0.55
+        ? "kasa"
+        : paymentRoll < 0.7
+          ? null
+          : paymentRoll < 0.82
+            ? "faktura"
+            : paymentRoll < 0.92
+              ? "dar"
+              : "jine";
+
     vouchers.push({
       code: `VX${String(100000 + ((i * 37 + Math.floor(rand() * 97)) % 900000)).padStart(6, "0")}`,
       variantId: variant.id,
@@ -339,6 +452,9 @@ export function buildMockSoldVouchers(
       amountCzk: variant.amountCzk,
       vatLabel: isLegacy ? LEGACY_VAT_LABEL : variant.vatLabel,
       taxRegime: isLegacy ? "legacy" : "vouchy",
+      paymentMethod,
+      paymentLabel: reportPaymentLabel(paymentMethod),
+      vatBreakdown: null,
     });
   }
 
@@ -352,6 +468,7 @@ export function aggregateVoucherReport(
   const sold = vouchers.length;
   const redeemed = vouchers.filter((row) => row.status === "Uplatněný").length;
   const revenueCzk = vouchers.reduce((sum, row) => sum + row.amountCzk, 0);
+  const payment = parseReportPaymentFilter(query.payment);
 
   const vouchyBuckets = new Map<string, { count: number; amountCzk: number }>();
   let legacyCount = 0;
@@ -363,6 +480,28 @@ export function aggregateVoucherReport(
       legacyAmount += row.amountCzk;
       continue;
     }
+
+    const vat = computeVatBreakdownForVoucher(
+      row.amountCzk,
+      row.vatLabel,
+      row.vatBreakdown,
+    );
+
+    if (vat.parts.length > 0) {
+      for (const part of vat.parts) {
+        const metric = formatVatRateMetric(part.rate, row.vatLabel);
+        const bucket = vouchyBuckets.get(metric) ?? {
+          count: 0,
+          amountCzk: 0,
+        };
+        bucket.count += 1;
+        bucket.amountCzk += part.amountWithVatCzk;
+        vouchyBuckets.set(metric, bucket);
+      }
+      continue;
+    }
+
+    // Bez rozpadu (starý kombinovaný label) — bucket podle celého labelu.
     const bucket = vouchyBuckets.get(row.vatLabel) ?? {
       count: 0,
       amountCzk: 0,
@@ -373,7 +512,7 @@ export function aggregateVoucherReport(
   }
 
   const vatOrder = (label: string) => {
-    if (label === AMOUNT_VAT_LABEL) return 40;
+    if (label === AMOUNT_VAT_LABEL || /bez\s*DPH/i.test(label)) return 40;
     if (label.includes("+")) return 30;
     const match = label.match(/(\d+)/);
     return match ? Number(match[1]) : 50;
@@ -418,6 +557,7 @@ export function aggregateVoucherReport(
     userId: query.userId ?? null,
     userLabel: null,
     activity: query.activity ?? "all",
+    payment,
     isDemo: false,
     summary: { sold, redeemed, revenueCzk },
     aggregateRows,

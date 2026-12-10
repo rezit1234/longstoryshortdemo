@@ -4,6 +4,11 @@ import {
   normalizeVoucherCode,
   type ShopId,
 } from "@/data/admin-voucher-settings";
+import {
+  buildAmountVatBreakdown,
+  buildVatBreakdownFromSettings,
+  type VatBreakdownPart,
+} from "@/lib/voucher-vat";
 import type { VoucherPdfPlacement } from "@/data/vouchers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizeVoucherSettings } from "@/lib/voucher-settings";
@@ -26,6 +31,7 @@ import {
   fetchPdfTemplateBytes,
   stampVoucherPdf,
 } from "@/lib/voucher-pdf-overlay";
+import { computeVoucherValidUntilIso } from "@/lib/voucher-validity";
 import {
   experienceSupportsSeatQuantity,
   formatPersonsCs,
@@ -185,19 +191,6 @@ async function generateUniqueCodes(
   return codes;
 }
 
-function addMonths(date: Date, months: number) {
-  const next = new Date(date);
-  next.setMonth(next.getMonth() + months);
-  return next;
-}
-
-function toDateOnly(date: Date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
 function createIssuedPdfPath(shopId: ShopId, code: string) {
   const safe = normalizeVoucherCode(code) || code;
   const id =
@@ -326,7 +319,10 @@ export async function fulfillPaidOrder(orderId: string) {
   const status = initialStatus(deliveryMethod);
   const purchasedAt = typed.paid_at ? new Date(typed.paid_at) : new Date();
   const settings = await loadShopSettings(admin, typed.shop_id);
-  const validUntil = toDateOnly(addMonths(purchasedAt, settings.validityMonths));
+  const validUntil = computeVoucherValidUntilIso(
+    purchasedAt,
+    settings.validityMonths,
+  );
   const codes = await generateUniqueCodes(admin, typed.quantity, typed.shop_id);
   const productName = productNameFromOrder(typed);
   const shippingAddress = shippingAddressFromDelivery(typed.delivery);
@@ -414,12 +410,21 @@ export async function fulfillPaidOrder(orderId: string) {
   const rows = codes.map((code) => {
     let vatLabel: string | null =
       typed.item_kind === "amount" ? "Cenina bez DPH" : null;
+    let vatBreakdown: VatBreakdownPart[] | null =
+      typed.item_kind === "amount"
+        ? buildAmountVatBreakdown(typed.unit_price_czk)
+        : null;
     if (typed.item_kind === "experience") {
       const experience = settings.experiences.find(
         (item) => item.id === experienceId,
       );
       if (experience) {
         vatLabel = formatExperienceVatLabel(experience.vat, experience.price);
+        vatBreakdown = buildVatBreakdownFromSettings(
+          experience.vat,
+          typed.unit_price_czk,
+          { catalogPrice: experience.price },
+        );
       }
     }
 
@@ -444,6 +449,7 @@ export async function fulfillPaidOrder(orderId: string) {
     shipping_address: shippingAddress,
     message,
     vat_label: vatLabel,
+    vat_breakdown: vatBreakdown,
     tax_regime: "vouchy" as const,
     pdf_url: pdfUrls.get(code) ?? null,
     remaining_czk:

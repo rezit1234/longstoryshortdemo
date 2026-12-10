@@ -59,3 +59,61 @@ export function normalizeManualPaymentMethodInput(input: {
 
   return { paymentMethod: input.paymentMethod, paymentMethodNote: null };
 }
+
+/** Filtr způsobu platby v reportu poukazů. */
+export const REPORT_PAYMENT_FILTERS = [
+  "sold",
+  "all",
+  "kasa",
+  "dar",
+  "faktura",
+  "jine",
+  "online",
+] as const;
+
+export type ReportPaymentFilter = (typeof REPORT_PAYMENT_FILTERS)[number];
+
+export const REPORT_PAYMENT_FILTER_LABELS: Record<ReportPaymentFilter, string> =
+  {
+    sold: "Prodané (bez Daru)",
+    all: "Všechny způsoby",
+    kasa: "Jen Kasa",
+    dar: "Jen Dar (reprezentace)",
+    faktura: "Jen Faktura",
+    jine: "Jen Jiné",
+    online: "Jen Platební brána",
+  };
+
+export function isReportPaymentFilter(
+  value: unknown,
+): value is ReportPaymentFilter {
+  return (
+    typeof value === "string" &&
+    (REPORT_PAYMENT_FILTERS as readonly string[]).includes(value)
+  );
+}
+
+export function parseReportPaymentFilter(
+  value: string | null | undefined,
+): ReportPaymentFilter {
+  if (isReportPaymentFilter(value)) return value;
+  return "sold";
+}
+
+export function matchesReportPaymentFilter(
+  paymentMethod: ManualPaymentMethod | null | undefined,
+  filter: ReportPaymentFilter,
+): boolean {
+  if (filter === "all") return true;
+  if (filter === "sold") return paymentMethod !== "dar";
+  if (filter === "online") return paymentMethod == null;
+  return paymentMethod === filter;
+}
+
+export function reportPaymentLabel(
+  paymentMethod: ManualPaymentMethod | null | undefined,
+  note?: string | null,
+): string {
+  if (paymentMethod == null) return "Platební brána";
+  return formatPaymentMethodLabel(paymentMethod, note) ?? "—";
+}

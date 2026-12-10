@@ -21,7 +21,12 @@ import { getEnabledShopBrands } from "@/data/shops";
 import { formatCzk } from "@/data/vouchers";
 import type { StaffActivityRow } from "@/lib/admin-staff-activity";
 import {
-  computeVatBreakdownFromLabel,
+  REPORT_PAYMENT_FILTER_LABELS,
+  REPORT_PAYMENT_FILTERS,
+  type ReportPaymentFilter,
+} from "@/lib/voucher-payment-method";
+import {
+  computeVatBreakdownForVoucher,
   reportShopLabel,
   shopLineLabel,
   type ReportActivityFilter,
@@ -86,6 +91,12 @@ const REPORT_ACTIVITIES: { key: ReportActivityFilter; label: string }[] = [
   { key: "issued", label: "Jen vystavení" },
   { key: "redeemed", label: "Jen uplatnění" },
 ];
+
+const REPORT_PAYMENTS: { key: ReportPaymentFilter; label: string }[] =
+  REPORT_PAYMENT_FILTERS.map((key) => ({
+    key,
+    label: REPORT_PAYMENT_FILTER_LABELS[key],
+  }));
 
 const ANALYTICS_SHOPS: { key: AnalyticsShopFilter; label: string }[] = [
   { key: "all", label: "Všechny pobočky" },
@@ -154,6 +165,7 @@ function downloadReportCsv(report: VoucherReport) {
     "Obchod",
     "Prodej",
     "Stav",
+    "Platba",
     "Bez DPH (Kč)",
     "DPH (Kč)",
     "S DPH (Kč)",
@@ -167,13 +179,18 @@ function downloadReportCsv(report: VoucherReport) {
   const lines = [
     header.join(";"),
     ...report.vouchers.map((row) => {
-      const vat = computeVatBreakdownFromLabel(row.amountCzk, row.vatLabel);
+      const vat = computeVatBreakdownForVoucher(
+        row.amountCzk,
+        row.vatLabel,
+        row.vatBreakdown,
+      );
       return [
         row.code,
         row.variantName,
         shopLineLabel(row.shopId),
         row.soldAt,
         row.status,
+        row.paymentLabel ?? "Platební brána",
         vat.amountExVatCzk == null ? "" : String(vat.amountExVatCzk),
         vat.vatAmountCzk == null ? "" : String(vat.vatAmountCzk),
         String(vat.amountWithVatCzk),
@@ -264,6 +281,7 @@ function ReportFilterModal({
   const [to, setTo] = useState(defaults.to);
   const [userId, setUserId] = useState("");
   const [activity, setActivity] = useState<ReportActivityFilter>("all");
+  const [payment, setPayment] = useState<ReportPaymentFilter>("sold");
   const [activePreset, setActivePreset] = useState<ReportPreset | null>("month");
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -292,6 +310,7 @@ function ReportFilterModal({
         to,
         shop,
         activity,
+        payment,
       });
       if (userId) params.set("user", userId);
       const response = await fetch(
@@ -367,6 +386,21 @@ function ReportFilterModal({
               }))}
               onChange={(value) =>
                 setActivity(value as ReportActivityFilter)
+              }
+            />
+          </div>
+
+          <div className="admin-field">
+            <span>Platba</span>
+            <AdminSelect
+              ariaLabel="Vyberte způsob platby"
+              value={payment}
+              options={REPORT_PAYMENTS.map((item) => ({
+                value: item.key,
+                label: item.label,
+              }))}
+              onChange={(value) =>
+                setPayment(value as ReportPaymentFilter)
               }
             />
           </div>
@@ -488,6 +522,9 @@ function ReportResultModal({
   const activityLabel =
     REPORT_ACTIVITIES.find((item) => item.key === report.activity)?.label ??
     "Vystavení i uplatnění";
+  const paymentLabel =
+    REPORT_PAYMENT_FILTER_LABELS[report.payment ?? "sold"] ??
+    "Prodané (bez Daru)";
 
   return (
     <div
@@ -509,7 +546,7 @@ function ReportResultModal({
             <p>
               {formatReportDateCs(report.from)} –{" "}
               {formatReportDateCs(report.to)} · {reportShopLabel(report.shop)} ·{" "}
-              {activityLabel}
+              {activityLabel} · {paymentLabel}
               {report.userLabel ? ` · ${report.userLabel}` : ""} · DPH ze
               snapshotu při prodeji
             </p>
@@ -626,9 +663,10 @@ function ReportResultModal({
                 </thead>
                 <tbody>
                   {report.vouchers.map((row) => {
-                    const vat = computeVatBreakdownFromLabel(
+                    const vat = computeVatBreakdownForVoucher(
                       row.amountCzk,
                       row.vatLabel,
+                      row.vatBreakdown,
                     );
                     return (
                       <tr key={`${row.code}-${row.soldAt}-${row.variantId}`}>

@@ -13,6 +13,12 @@ export type CheckoutItemKind = "amount" | "experience";
 /** Osobní zpráva pro příjemce (včetně mezer). */
 export const PERSONAL_MESSAGE_MAX_LENGTH = 40;
 
+/**
+ * Daňový doklad je povinný až od této částky (včetně).
+ * Na 10 000 Kč ještě povinný není.
+ */
+export const INVOICE_REQUIRED_FROM_CZK = 10_001;
+
 export type CheckoutAmountItem = {
   kind: "amount";
   amount: number;
@@ -161,9 +167,9 @@ export function validateCheckoutPayload(body: CreatePaymentRequestBody): string 
   }
 
   const itemsTotal = unit * quantity;
-  const invoiceRequired = itemsTotal >= 10_000;
+  const invoiceRequired = itemsTotal >= INVOICE_REQUIRED_FROM_CZK;
   if (invoiceRequired && !form.wantInvoice) {
-    return "Pro částku od 10 000 Kč je daňový doklad povinný.";
+    return "Pro částku od 10 001 Kč je daňový doklad povinný.";
   }
 
   if (form.wantInvoice) {

@@ -111,6 +111,12 @@ export type ExperienceVoucher = {
   price: number;
   description: string;
   suitableFor: string;
+  /** Podporované doručení u produktu; chybí = všechny (legacy). */
+  deliveryMethods?: {
+    email: boolean;
+    post: boolean;
+    pickup: boolean;
+  };
   infoLinks?: ExperienceInfoLink[];
   gallery?: ExperienceGalleryImage[];
   checkoutPreview?: ExperienceGalleryImage[];

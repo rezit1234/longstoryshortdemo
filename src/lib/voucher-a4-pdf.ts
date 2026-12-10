@@ -51,7 +51,7 @@ const SHOP_A4: Record<"lss" | "bistrocentral", ShopA4Config> = {
     terms: [
       "Dárkové poukazy Long Story Short s konkrétní peněžní hodnotou je možné využít buď k nákupu ubytování nebo jako způsob platby v restauraci Eatery & Bakery, kavárně Café Bar nebo v našem dalším podniku Bistro Central.",
       "Poukazy s určenými službami, které jsou specifikované na dárkovém poukazu mohou být použity pouze pro tyto služby. Rezervace na Chef's Table v restauraci Eatery & Bakery je nutná alespoň 48 hodin předem.",
-      "Dárkové poukazy jsou nevratné a nemají žádnou peněžní hodnotu. Poukazy mají platnost 12 měsíců od zakoupení.",
+      "Dárkové poukazy jsou nevratné a nemají žádnou peněžní hodnotu. Poukazy mají platnost do konce měsíce rok od zakoupení.",
       "Pro rezervace ubytování na konkrétní pokoj nebo ubytování s tarifem NON-REFUNDABLE pomocí poukazů s konkrétní peněžní hodnotou nás, prosím, kontaktujte přímo na recepci hostelu.",
     ],
   },
@@ -62,7 +62,7 @@ const SHOP_A4: Record<"lss" | "bistrocentral", ShopA4Config> = {
     logo: "bistro",
     terms: [
       "Dárkové poukazy Bistro Central s konkrétní peněžní hodnotou je možné využít jako způsob platby v Bistro Central nebo v našem dalším podniku Long Story Short, konkrétně v restauraci Eatery & Bakery, kavárně Café Bar nebo na ubytování v hostelu.",
-      "Dárkové poukazy jsou nevratné a nemají žádnou peněžní hodnotu. Poukazy mají platnost 12 měsíců od zakoupení.",
+      "Dárkové poukazy jsou nevratné a nemají žádnou peněžní hodnotu. Poukazy mají platnost do konce měsíce rok od zakoupení.",
     ],
   },
 };

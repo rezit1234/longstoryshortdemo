@@ -19,6 +19,7 @@ import {
   DEFAULT_POST_SHIPPING_FEE_SK,
   enabledDeliveryMethods,
   normalizeDeliveryMethods,
+  resolveCheckoutDeliveryMethods,
   type AdminVoucherSettings,
   type DeliveryMethodsSettings,
   type ShopId,
@@ -26,7 +27,10 @@ import {
 import { getShopBrand } from "@/data/shops";
 import { AresCompanyLookup } from "@/components/AresCompanyLookup";
 import { setBlobOrigin } from "@/lib/blobOrigin";
-import { PERSONAL_MESSAGE_MAX_LENGTH } from "@/lib/checkout";
+import {
+  INVOICE_REQUIRED_FROM_CZK,
+  PERSONAL_MESSAGE_MAX_LENGTH,
+} from "@/lib/checkout";
 import { trackMetaEvent } from "@/lib/meta-pixel";
 import {
   settingsToAmountVouchers,
@@ -447,6 +451,7 @@ type CheckoutItem =
       subtitle?: string;
       price: number;
       checkoutPreview: ExperienceGalleryImage[];
+      deliveryMethods?: DeliveryMethodsSettings;
     };
 
 type CheckoutRecipient = "other" | "self";
@@ -484,7 +489,6 @@ type CheckoutFormState = {
 
 const QUANTITY_MIN = 1;
 const QUANTITY_MAX = 15;
-const INVOICE_REQUIRED_FROM_CZK = 10000;
 
 const DEFAULT_DELIVERY_FEES: DeliveryFees = {
   pickupFee: DEFAULT_PICKUP_FEE,
@@ -1227,7 +1231,17 @@ export function VoucherShop({ shopId = "lss" }: { shopId?: ShopId } = {}) {
                 <ChevronLeftIcon className="checkout-back-icon" />
                 Zpět k výběru
               </button>
-            ) : null}
+            ) : (
+              <a
+                className="shop-site-back"
+                href={brand.websiteUrl}
+                target="_top"
+                rel="noopener noreferrer"
+              >
+                <ChevronLeftIcon className="shop-site-back-icon" />
+                Zpět
+              </a>
+            )}
           </section>
         )}
 
@@ -1290,6 +1304,10 @@ export function VoucherShop({ shopId = "lss" }: { shopId?: ShopId } = {}) {
                       subtitle: voucher.subtitle,
                       price: voucher.price,
                       checkoutPreview: voucher.checkoutPreview ?? [],
+                      deliveryMethods: normalizeDeliveryMethods(
+                        voucher.deliveryMethods,
+                        DEFAULT_DELIVERY_METHODS,
+                      ),
                     })
                   }
                 />
@@ -1418,7 +1436,15 @@ function CheckoutPanel({
   brandName: string;
   shopId: ShopId;
 }) {
-  const availableDeliveries = enabledDeliveryMethods(deliveryMethods);
+  const productDeliveryMethods =
+    item.kind === "experience" ? item.deliveryMethods : null;
+  const effectiveDeliveryMethods = resolveCheckoutDeliveryMethods(
+    deliveryMethods,
+    productDeliveryMethods,
+  );
+  const availableDeliveries = enabledDeliveryMethods(effectiveDeliveryMethods, {
+    allowEmpty: true,
+  });
   const [form, setForm] = useState<CheckoutFormState>(() => ({
     ...EMPTY_CHECKOUT_FORM,
     delivery: availableDeliveries[0] ?? "email",
@@ -1428,7 +1454,10 @@ function CheckoutPanel({
   const [payError, setPayError] = useState<string | null>(null);
 
   useEffect(() => {
-    const nextAvailable = enabledDeliveryMethods(deliveryMethods);
+    const nextAvailable = enabledDeliveryMethods(
+      resolveCheckoutDeliveryMethods(deliveryMethods, productDeliveryMethods),
+      { allowEmpty: true },
+    );
     setForm((current) => {
       if (nextAvailable.includes(current.delivery)) return current;
       return {
@@ -1436,7 +1465,14 @@ function CheckoutPanel({
         delivery: nextAvailable[0] ?? "email",
       };
     });
-  }, [deliveryMethods.email, deliveryMethods.post, deliveryMethods.pickup]);
+  }, [
+    deliveryMethods.email,
+    deliveryMethods.post,
+    deliveryMethods.pickup,
+    productDeliveryMethods?.email,
+    productDeliveryMethods?.post,
+    productDeliveryMethods?.pickup,
+  ]);
 
   const unitPrice = item.kind === "amount" ? item.amount : item.price;
   const seatProduct =
@@ -1527,6 +1563,8 @@ function CheckoutPanel({
     form.city.trim().length > 0 &&
     form.postalCode.trim().length > 0;
   const canPay =
+    availableDeliveries.length > 0 &&
+    availableDeliveries.includes(form.delivery) &&
     form.buyerName.trim().length > 0 &&
     form.phone.trim().length > 0 &&
     buyerEmailOk &&
@@ -1845,8 +1883,14 @@ function CheckoutPanel({
             ? "Jak chcete poukazy doručit?"
             : "Jak chcete poukaz doručit?"}
         </p>
+        {availableDeliveries.length === 0 ? (
+          <p className="checkout-error" role="alert">
+            Tento poukaz teď nelze online objednat — není dostupný žádný způsob
+            doručení. Ozvěte se nám prosím na recepci.
+          </p>
+        ) : null}
         <div
-          className={`checkout-delivery-tabs is-count-${availableDeliveries.length} is-idx-${Math.max(0, availableDeliveries.indexOf(form.delivery))}`}
+          className={`checkout-delivery-tabs is-count-${Math.max(1, availableDeliveries.length)} is-idx-${Math.max(0, availableDeliveries.indexOf(form.delivery))}`}
           role="tablist"
           aria-label="Způsob doručení"
         >

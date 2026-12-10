@@ -55,7 +55,7 @@ const SECTIONS: Section[] = [
       },
       {
         id: "a4",
-        label: "Faktura ano / ne / povinná od 10 000 Kč",
+        label: "Faktura ano / ne / povinná od 10 001 Kč",
         hint:
           "S fakturou: poukaz + faktura v příloze. Jiný fakturační e-mail = druhý mail. Bez faktury: jen poukaz.",
       },

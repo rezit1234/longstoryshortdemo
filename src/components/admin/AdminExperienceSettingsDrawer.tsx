@@ -3,11 +3,15 @@
 import Image from "next/image";
 import { useCallback, useEffect, useId, useRef, useState, type DragEvent } from "react";
 import {
+  DEFAULT_DELIVERY_METHODS,
   DEFAULT_EXPERIENCE_VAT,
   MAX_CHECKOUT_PREVIEW_IMAGES,
   MAX_GALLERY_IMAGES,
   formatCodePositionLabel,
+  normalizeDeliveryMethods,
   type AdminExperienceForm,
+  type DeliveryMethodId,
+  type DeliveryMethodsSettings,
   type ExperiencePdfTemplate,
   type ExperienceVatSettings,
   type VoucherCodePosition,
@@ -232,6 +236,10 @@ export function AdminExperienceSettingsDrawer({
     setDraft({
       ...experience,
       vat: experience.vat ?? { ...DEFAULT_EXPERIENCE_VAT },
+      deliveryMethods: normalizeDeliveryMethods(
+        experience.deliveryMethods,
+        DEFAULT_DELIVERY_METHODS,
+      ),
       checkoutPreview: experience.checkoutPreview ?? [],
     });
     setGalleryError(null);
@@ -305,6 +313,24 @@ export function AdminExperienceSettingsDrawer({
       ...current,
       vat: { ...(current.vat ?? DEFAULT_EXPERIENCE_VAT), ...patch },
     }));
+  }
+
+  function toggleDeliveryMethod(key: DeliveryMethodId) {
+    setDraft((current) => {
+      const methods = normalizeDeliveryMethods(
+        current.deliveryMethods,
+        DEFAULT_DELIVERY_METHODS,
+      );
+      const nextValue = !methods[key];
+      const nextMethods: DeliveryMethodsSettings = {
+        ...methods,
+        [key]: nextValue,
+      };
+      if (!nextMethods.email && !nextMethods.post && !nextMethods.pickup) {
+        return current;
+      }
+      return { ...current, deliveryMethods: nextMethods };
+    });
   }
 
   function updateLink(index: number, patch: Partial<AdminExperienceForm["infoLinks"][number]>) {
@@ -716,6 +742,10 @@ export function AdminExperienceSettingsDrawer({
         ...vat,
         amountA: Math.max(0, Math.min(price, vat.amountA)),
       },
+      deliveryMethods: normalizeDeliveryMethods(
+        draft.deliveryMethods,
+        DEFAULT_DELIVERY_METHODS,
+      ),
       checkoutPreview: (draft.checkoutPreview ?? []).slice(
         0,
         MAX_CHECKOUT_PREVIEW_IMAGES,
@@ -1001,6 +1031,76 @@ export function AdminExperienceSettingsDrawer({
                 </p>
               </div>
             )}
+          </div>
+
+          <div className="admin-field">
+            <span className="admin-field-label">
+              Způsoby doručení
+              <FieldTooltip text="U balíčkových poukazů můžete vypnout poštu nebo e-mail a nechat jen vyzvednutí na recepci. Platí průnik s globálním nastavením obchodu." />
+            </span>
+            <p className="admin-field-hint">
+              Vyberte, které typy doručení tento produkt podporuje. Alespoň jedna
+              metoda musí zůstat zapnutá.
+            </p>
+            <div className="admin-delivery-methods">
+              {(
+                [
+                  {
+                    key: "email" as const,
+                    title: "E-mail",
+                    description: "Digitální poukaz e-mailem.",
+                  },
+                  {
+                    key: "post" as const,
+                    title: "Pošta",
+                    description: "Fyzické odeslání v dárkovém balení.",
+                  },
+                  {
+                    key: "pickup" as const,
+                    title: "Pobočka",
+                    description: "Vyzvednutí na recepci.",
+                  },
+                ] as const
+              ).map((method) => {
+                const methods = normalizeDeliveryMethods(
+                  draft.deliveryMethods,
+                  DEFAULT_DELIVERY_METHODS,
+                );
+                const enabled = methods[method.key];
+                const enabledCount = [
+                  methods.email,
+                  methods.post,
+                  methods.pickup,
+                ].filter(Boolean).length;
+                const lockedOn = enabled && enabledCount <= 1;
+
+                return (
+                  <div key={method.key} className="admin-toggle-block">
+                    <div className="admin-toggle-head">
+                      <div>
+                        <strong>{method.title}</strong>
+                        <p>{method.description}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className={enabled ? "admin-switch is-on" : "admin-switch"}
+                        aria-pressed={enabled}
+                        aria-label={`${method.title}: ${enabled ? "zapnuto" : "vypnuto"}`}
+                        disabled={lockedOn}
+                        title={
+                          lockedOn
+                            ? "Alespoň jedna metoda musí zůstat zapnutá."
+                            : undefined
+                        }
+                        onClick={() => toggleDeliveryMethod(method.key)}
+                      >
+                        <span aria-hidden />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           <label className="admin-field">

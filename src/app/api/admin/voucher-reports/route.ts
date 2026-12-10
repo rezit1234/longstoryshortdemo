@@ -11,6 +11,8 @@ import {
 } from "@/lib/admin-staff-activity";
 import {
   aggregateVoucherReport,
+  parseReportPaymentFilter,
+  reportPaymentLabel,
   type ReportActivityFilter,
   type ReportShopFilter,
   type ReportTaxRegime,
@@ -18,11 +20,26 @@ import {
   type SoldVoucherRecord,
   type SoldVoucherSource,
 } from "@/lib/voucher-reports";
+import {
+  isManualPaymentMethod,
+  matchesReportPaymentFilter,
+  type ReportPaymentFilter,
+} from "@/lib/voucher-payment-method";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { chunkIds, fetchAllRows } from "@/lib/supabase/fetch-all";
+import { parseVatBreakdown } from "@/lib/voucher-vat";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
+
+const SOLD_VOUCHER_SELECT =
+  "id, code, product_name, shop_id, purchased_at, status, item_kind, unit_price_czk, remaining_czk, vat_label, vat_breakdown, tax_regime, redeemed_at, issued_by, payment_method, payment_method_note";
+const SOLD_VOUCHER_SELECT_NO_ISSUED_BY =
+  "id, code, product_name, shop_id, purchased_at, status, item_kind, unit_price_czk, remaining_czk, vat_label, vat_breakdown, tax_regime, redeemed_at, payment_method, payment_method_note";
+const SOLD_VOUCHER_SELECT_LEGACY =
+  "id, code, product_name, shop_id, purchased_at, status, item_kind, unit_price_czk, remaining_czk, vat_label, tax_regime, redeemed_at, issued_by, payment_method, payment_method_note";
+const SOLD_VOUCHER_SELECT_LEGACY_NO_ISSUED_BY =
+  "id, code, product_name, shop_id, purchased_at, status, item_kind, unit_price_czk, remaining_czk, vat_label, tax_regime, redeemed_at, payment_method, payment_method_note";
 
 function parseShop(value: string | null): ReportShopFilter {
   if (
@@ -67,6 +84,7 @@ class DbSoldVoucherSource implements SoldVoucherSource {
     private readonly activity: ReportActivityFilter,
     private readonly userId: string | null,
     private readonly nameById: Map<string, string>,
+    private readonly payment: ReportPaymentFilter,
   ) {}
 
   async listSold(query: {
@@ -78,7 +96,7 @@ class DbSoldVoucherSource implements SoldVoucherSource {
 
     // Uplatnění podle data uplatnění (historie), ne nákupu.
     if (this.activity === "redeemed") {
-      return this.listRedeemed(admin, query);
+      return this.filterPayment(await this.listRedeemed(admin, query));
     }
 
     if (this.activity === "all" && this.userId) {
@@ -90,12 +108,18 @@ class DbSoldVoucherSource implements SoldVoucherSource {
       for (const row of [...issued, ...redeemed]) {
         byCode.set(row.code, row);
       }
-      return [...byCode.values()].sort((a, b) =>
-        a.soldAt.localeCompare(b.soldAt),
+      return this.filterPayment(
+        [...byCode.values()].sort((a, b) => a.soldAt.localeCompare(b.soldAt)),
       );
     }
 
-    return this.listIssued(admin, query);
+    return this.filterPayment(await this.listIssued(admin, query));
+  }
+
+  private filterPayment(rows: SoldVoucherRecord[]): SoldVoucherRecord[] {
+    return rows.filter((row) =>
+      matchesReportPaymentFilter(row.paymentMethod ?? null, this.payment),
+    );
   }
 
   private async listIssued(
@@ -106,9 +130,7 @@ class DbSoldVoucherSource implements SoldVoucherSource {
       const data = await fetchAllRows<Record<string, unknown>>((from, to) => {
         let dbQuery = admin
           .from("sold_vouchers")
-          .select(
-            "id, code, product_name, shop_id, purchased_at, status, item_kind, unit_price_czk, remaining_czk, vat_label, tax_regime, redeemed_at, issued_by",
-          )
+          .select(SOLD_VOUCHER_SELECT)
           .gte("purchased_at", `${query.from}T00:00:00.000Z`)
           .lte("purchased_at", `${query.to}T23:59:59.999Z`)
           .order("purchased_at", { ascending: true })
@@ -129,6 +151,47 @@ class DbSoldVoucherSource implements SoldVoucherSource {
       return this.mapRows(admin, data);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      if (/vat_breakdown/i.test(message)) {
+        return this.listIssuedLegacySelect(admin, query);
+      }
+      if (/issued_by/i.test(message) && (this.activity === "issued" || this.userId)) {
+        return [];
+      }
+      if (/issued_by/i.test(message)) {
+        return this.listSoldWithoutIssuedBy(admin, query);
+      }
+      throw error;
+    }
+  }
+
+  private async listIssuedLegacySelect(
+    admin: ReturnType<typeof createAdminClient>,
+    query: { from: string; to: string; shop: ReportShopFilter },
+  ): Promise<SoldVoucherRecord[]> {
+    try {
+      const data = await fetchAllRows<Record<string, unknown>>((from, to) => {
+        let dbQuery = admin
+          .from("sold_vouchers")
+          .select(SOLD_VOUCHER_SELECT_LEGACY)
+          .gte("purchased_at", `${query.from}T00:00:00.000Z`)
+          .lte("purchased_at", `${query.to}T23:59:59.999Z`)
+          .order("purchased_at", { ascending: true })
+          .range(from, to);
+
+        if (query.shop !== "all") {
+          dbQuery = dbQuery.eq("shop_id", query.shop);
+        }
+        if (this.activity === "issued") {
+          dbQuery = dbQuery.not("issued_by", "is", null);
+        }
+        if (this.userId) {
+          dbQuery = dbQuery.eq("issued_by", this.userId);
+        }
+        return dbQuery;
+      });
+      return this.mapRows(admin, data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
       if (/issued_by/i.test(message) && (this.activity === "issued" || this.userId)) {
         return [];
       }
@@ -145,24 +208,42 @@ class DbSoldVoucherSource implements SoldVoucherSource {
   ): Promise<SoldVoucherRecord[]> {
     if (this.activity === "issued" || this.userId) return [];
 
-    const data = await fetchAllRows<Record<string, unknown>>((from, to) => {
-      let dbQuery = admin
-        .from("sold_vouchers")
-        .select(
-          "id, code, product_name, shop_id, purchased_at, status, item_kind, unit_price_czk, remaining_czk, vat_label, tax_regime, redeemed_at",
-        )
-        .gte("purchased_at", `${query.from}T00:00:00.000Z`)
-        .lte("purchased_at", `${query.to}T23:59:59.999Z`)
-        .order("purchased_at", { ascending: true })
-        .range(from, to);
+    try {
+      const data = await fetchAllRows<Record<string, unknown>>((from, to) => {
+        let dbQuery = admin
+          .from("sold_vouchers")
+          .select(SOLD_VOUCHER_SELECT_NO_ISSUED_BY)
+          .gte("purchased_at", `${query.from}T00:00:00.000Z`)
+          .lte("purchased_at", `${query.to}T23:59:59.999Z`)
+          .order("purchased_at", { ascending: true })
+          .range(from, to);
 
-      if (query.shop !== "all") {
-        dbQuery = dbQuery.eq("shop_id", query.shop);
-      }
-      return dbQuery;
-    });
+        if (query.shop !== "all") {
+          dbQuery = dbQuery.eq("shop_id", query.shop);
+        }
+        return dbQuery;
+      });
+      return this.mapRows(admin, data);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/vat_breakdown/i.test(message)) throw error;
 
-    return this.mapRows(admin, data);
+      const data = await fetchAllRows<Record<string, unknown>>((from, to) => {
+        let dbQuery = admin
+          .from("sold_vouchers")
+          .select(SOLD_VOUCHER_SELECT_LEGACY_NO_ISSUED_BY)
+          .gte("purchased_at", `${query.from}T00:00:00.000Z`)
+          .lte("purchased_at", `${query.to}T23:59:59.999Z`)
+          .order("purchased_at", { ascending: true })
+          .range(from, to);
+
+        if (query.shop !== "all") {
+          dbQuery = dbQuery.eq("shop_id", query.shop);
+        }
+        return dbQuery;
+      });
+      return this.mapRows(admin, data);
+    }
   }
 
   private async listRedeemed(
@@ -203,11 +284,6 @@ class DbSoldVoucherSource implements SoldVoucherSource {
       ),
     ];
 
-    const selectWithIssuedBy =
-      "id, code, product_name, shop_id, purchased_at, status, item_kind, unit_price_czk, remaining_czk, vat_label, tax_regime, redeemed_at, issued_by";
-    const selectWithoutIssuedBy =
-      "id, code, product_name, shop_id, purchased_at, status, item_kind, unit_price_czk, remaining_czk, vat_label, tax_regime, redeemed_at";
-
     const loadVouchers = async (select: string) => {
       const vouchers: Array<Record<string, unknown>> = [];
       for (const ids of chunkIds(voucherIds)) {
@@ -228,13 +304,41 @@ class DbSoldVoucherSource implements SoldVoucherSource {
     };
 
     try {
-      const vouchers = await loadVouchers(selectWithIssuedBy);
+      const vouchers = await loadVouchers(SOLD_VOUCHER_SELECT);
       return this.mapRedeemedRows(vouchers, redemptions);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      if (/vat_breakdown/i.test(message)) {
+        try {
+          const vouchers = await loadVouchers(SOLD_VOUCHER_SELECT_LEGACY);
+          return this.mapRedeemedRows(vouchers, redemptions);
+        } catch (legacyError) {
+          const legacyMessage =
+            legacyError instanceof Error
+              ? legacyError.message
+              : String(legacyError);
+          if (!/issued_by/i.test(legacyMessage)) throw legacyError;
+          const vouchers = await loadVouchers(
+            SOLD_VOUCHER_SELECT_LEGACY_NO_ISSUED_BY,
+          );
+          return this.mapRedeemedRows(vouchers, redemptions);
+        }
+      }
       if (!/issued_by/i.test(message)) throw error;
-      const vouchers = await loadVouchers(selectWithoutIssuedBy);
-      return this.mapRedeemedRows(vouchers, redemptions);
+      try {
+        const vouchers = await loadVouchers(SOLD_VOUCHER_SELECT_NO_ISSUED_BY);
+        return this.mapRedeemedRows(vouchers, redemptions);
+      } catch (noIssuedError) {
+        const noIssuedMessage =
+          noIssuedError instanceof Error
+            ? noIssuedError.message
+            : String(noIssuedError);
+        if (!/vat_breakdown/i.test(noIssuedMessage)) throw noIssuedError;
+        const vouchers = await loadVouchers(
+          SOLD_VOUCHER_SELECT_LEGACY_NO_ISSUED_BY,
+        );
+        return this.mapRedeemedRows(vouchers, redemptions);
+      }
     }
   }
 
@@ -344,6 +448,13 @@ class DbSoldVoucherSource implements SoldVoucherSource {
 
     const issuedBy =
       typeof row.issued_by === "string" ? row.issued_by : null;
+    const paymentMethod = isManualPaymentMethod(row.payment_method)
+      ? row.payment_method
+      : null;
+    const paymentMethodNote =
+      typeof row.payment_method_note === "string"
+        ? row.payment_method_note
+        : null;
 
     return {
       code: String(row.code),
@@ -355,6 +466,10 @@ class DbSoldVoucherSource implements SoldVoucherSource {
       amountCzk,
       vatLabel,
       taxRegime: mapTaxRegime(row.tax_regime),
+      paymentMethod,
+      paymentMethodNote,
+      paymentLabel: reportPaymentLabel(paymentMethod, paymentMethodNote),
+      vatBreakdown: parseVatBreakdown(row.vat_breakdown),
       issuedByName: issuedBy ? (this.nameById.get(issuedBy) ?? null) : null,
       redeemedByName: null,
     };
@@ -375,6 +490,7 @@ export async function GET(request: Request) {
   const activity = parseStaffActivityFilter(
     url.searchParams.get("activity"),
   ) as ReportActivityFilter;
+  const payment = parseReportPaymentFilter(url.searchParams.get("payment"));
 
   if (!from || !to) {
     return NextResponse.json(
@@ -392,7 +508,12 @@ export async function GET(request: Request) {
       ]),
     );
 
-    const source = new DbSoldVoucherSource(activity, userId, nameById);
+    const source = new DbSoldVoucherSource(
+      activity,
+      userId,
+      nameById,
+      payment,
+    );
     const vouchers = await source.listSold({ from, to, shop });
     const staffRows = await buildStaffActivityRows({
       from,
@@ -405,12 +526,13 @@ export async function GET(request: Request) {
     const userLabel = userId ? (nameById.get(userId) ?? userId) : null;
     const report = {
       ...aggregateVoucherReport(
-        { from, to, shop, userId, activity },
+        { from, to, shop, userId, activity, payment },
         vouchers,
       ),
       userId,
       userLabel,
       activity,
+      payment,
       staffRows,
       isDemo: false as const,
     };

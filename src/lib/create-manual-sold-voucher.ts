@@ -26,6 +26,7 @@ import {
   fetchPdfTemplateBytes,
   stampVoucherPdf,
 } from "@/lib/voucher-pdf-overlay";
+import { computeVoucherValidUntilIso } from "@/lib/voucher-validity";
 import {
   experienceSupportsSeatQuantity,
   formatPersonsCs,
@@ -40,6 +41,11 @@ import {
   normalizeManualPaymentMethodInput,
   type ManualPaymentMethod,
 } from "@/lib/voucher-payment-method";
+import {
+  buildAmountVatBreakdown,
+  buildVatBreakdownFromSettings,
+  type VatBreakdownPart,
+} from "@/lib/voucher-vat";
 
 export type ManualVoucherKind = "amount" | "experience";
 
@@ -117,19 +123,6 @@ function validateManualInvoice(invoice: ManualInvoiceInput | null | undefined) {
     postalCode: asTrimmed(invoice.postalCode) || undefined,
     note: asTrimmed(invoice.note) || undefined,
   } satisfies OrderInvoicePayload;
-}
-
-function addMonths(date: Date, months: number) {
-  const next = new Date(date);
-  next.setMonth(next.getMonth() + months);
-  return next;
-}
-
-function toDateOnly(date: Date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
 }
 
 function formatValidUntilLabel(value: string) {
@@ -340,6 +333,7 @@ export async function createManualSoldVoucher(
   let unitPrice = 0;
   let experienceId: string | undefined;
   let vatLabel: string | null = null;
+  let vatBreakdown: VatBreakdownPart[] | null = null;
   let seats: number | null = null;
   let quantity = 1;
 
@@ -382,6 +376,11 @@ export async function createManualSoldVoucher(
       quantity = rawQuantity;
     }
     vatLabel = formatExperienceVatLabel(experience.vat, experience.price);
+    vatBreakdown = buildVatBreakdownFromSettings(
+      experience.vat,
+      unitPrice,
+      { catalogPrice: experience.price },
+    );
   } else {
     const amount = Number(input.amountCzk);
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -399,6 +398,7 @@ export async function createManualSoldVoucher(
     unitPrice = Math.round(amount);
     productName = `Poukaz ${unitPrice.toLocaleString("cs-CZ")} Kč`;
     vatLabel = "Cenina bez DPH";
+    vatBreakdown = buildAmountVatBreakdown(unitPrice);
   }
 
   const requestedCode = (input.code ?? "").trim().toUpperCase();
@@ -410,8 +410,9 @@ export async function createManualSoldVoucher(
   });
 
   const purchasedAt = new Date();
-  const validUntil = toDateOnly(
-    addMonths(purchasedAt, settings.validityMonths),
+  const validUntil = computeVoucherValidUntilIso(
+    purchasedAt,
+    settings.validityMonths,
   );
 
   const placement = resolvePlacement(
@@ -514,6 +515,7 @@ export async function createManualSoldVoucher(
     shipping_address: null,
     message: null,
     vat_label: vatLabel,
+    vat_breakdown: vatBreakdown,
     tax_regime: "vouchy",
     pdf_url: pdfs[index]?.url ?? null,
     remaining_czk: input.kind === "amount" ? unitPrice : null,

@@ -1,6 +1,7 @@
 import {
   createInitialVoucherSettings,
   defaultCheckoutPreviewForExperienceId,
+  DEFAULT_DELIVERY_METHODS,
   DEFAULT_EXPERIENCE_VAT,
   MAX_AMOUNT_SLOTS,
   MAX_CHECKOUT_PREVIEW_IMAGES,
@@ -203,6 +204,10 @@ function normalizeExperience(
     price,
     vat: normalizeExperienceVat(experience.vat, price),
     description: String(experience.description ?? ""),
+    deliveryMethods: normalizeDeliveryMethods(
+      experience.deliveryMethods,
+      DEFAULT_DELIVERY_METHODS,
+    ),
     checkoutPreview: hasCheckoutPreviewKey
       ? normalizeGalleryImages(
           experience.checkoutPreview,
@@ -280,6 +285,7 @@ export function settingsToExperienceVouchers(
     price: experience.price,
     description: experience.description,
     suitableFor: experience.suitableFor,
+    deliveryMethods: experience.deliveryMethods,
     infoLinks: experience.infoLinks.filter(
       (link) => link.label.trim() || link.href.trim(),
     ),

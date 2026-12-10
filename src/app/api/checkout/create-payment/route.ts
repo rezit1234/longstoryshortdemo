@@ -4,8 +4,10 @@ import {
   DEFAULT_POST_SHIPPING_FEE,
   DEFAULT_POST_SHIPPING_FEE_SK,
   normalizeDeliveryMethods,
+  resolveCheckoutDeliveryMethods,
   type DeliveryMethodsSettings,
 } from "@/data/admin-voucher-settings";
+import { normalizeVoucherSettings } from "@/lib/voucher-settings";
 import {
   createComgatePayment,
   getComgatePaymentStatus,
@@ -35,6 +37,7 @@ type DeliveryFees = {
 
 type ShopDeliveryConfig = DeliveryFees & {
   deliveryMethods: DeliveryMethodsSettings;
+  experienceDeliveryById: Record<string, DeliveryMethodsSettings>;
 };
 
 const DEFAULT_FEES: DeliveryFees = {
@@ -46,7 +49,11 @@ const DEFAULT_FEES: DeliveryFees = {
 const DEFAULT_DELIVERY_CONFIG: ShopDeliveryConfig = {
   ...DEFAULT_FEES,
   deliveryMethods: { ...DEFAULT_DELIVERY_METHODS },
+  experienceDeliveryById: {},
 };
+
+const SETTINGS_SELECT =
+  "pickup_fee, post_shipping_fee, post_shipping_fee_sk, amount_previews, experiences, validity_months, amount_slots, hero_image";
 
 function asRecord(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
@@ -69,6 +76,10 @@ function configFromRow(
     post_shipping_fee?: number | null;
     post_shipping_fee_sk?: number | null;
     amount_previews?: unknown;
+    experiences?: unknown;
+    validity_months?: unknown;
+    amount_slots?: unknown;
+    hero_image?: unknown;
   },
   shopId: string,
 ): ShopDeliveryConfig {
@@ -104,11 +115,32 @@ function configFromRow(
           ? previews.postShippingFeeSk
           : DEFAULT_FEES.postShippingFeeSk;
 
+  const settings = normalizeVoucherSettings(
+    {
+      validityMonths: data.validity_months as number | undefined,
+      amountSlots: data.amount_slots as (number | null)[] | undefined,
+      amountPreviews: data.amount_previews as never,
+      experiences: data.experiences as never,
+      pickupFee,
+      postShippingFee,
+      postShippingFeeSk,
+      deliveryMethods: methodsSource,
+      heroImage: data.hero_image as never,
+    },
+    shopId,
+  );
+
+  const experienceDeliveryById: Record<string, DeliveryMethodsSettings> = {};
+  for (const experience of settings.experiences) {
+    experienceDeliveryById[experience.id] = experience.deliveryMethods;
+  }
+
   return {
     pickupFee,
     postShippingFee,
     postShippingFeeSk,
     deliveryMethods: methodsSource ?? { ...DEFAULT_DELIVERY_METHODS },
+    experienceDeliveryById,
   };
 }
 
@@ -119,9 +151,7 @@ async function loadShopDeliveryConfig(
     const admin = createAdminClient();
     const native = await admin
       .from("voucher_settings")
-      .select(
-        "pickup_fee, post_shipping_fee, post_shipping_fee_sk, amount_previews",
-      )
+      .select(SETTINGS_SELECT)
       .eq("shop_id", shopId)
       .maybeSingle();
 
@@ -131,9 +161,7 @@ async function loadShopDeliveryConfig(
 
     const legacy = await admin
       .from("voucher_settings")
-      .select(
-        "pickup_fee, post_shipping_fee, post_shipping_fee_sk, amount_previews",
-      )
+      .select(SETTINGS_SELECT)
       .eq("id", 1)
       .maybeSingle();
 
@@ -233,9 +261,22 @@ export async function POST(request: Request) {
   }
 
   const deliveryConfig = await loadShopDeliveryConfig(body.shopId);
-  if (!deliveryConfig.deliveryMethods[body.form.delivery]) {
+  const productDeliveryMethods =
+    body.item.kind === "experience"
+      ? (deliveryConfig.experienceDeliveryById[body.item.id] ?? null)
+      : null;
+  const effectiveDeliveryMethods = resolveCheckoutDeliveryMethods(
+    deliveryConfig.deliveryMethods,
+    productDeliveryMethods,
+  );
+  if (!effectiveDeliveryMethods[body.form.delivery]) {
     return NextResponse.json(
-      { error: "Tento způsob doručení není u obchodu dostupný." },
+      {
+        error:
+          body.item.kind === "experience"
+            ? "Tento způsob doručení u vybraného poukazu není dostupný."
+            : "Tento způsob doručení není u obchodu dostupný.",
+      },
       { status: 400 },
     );
   }
