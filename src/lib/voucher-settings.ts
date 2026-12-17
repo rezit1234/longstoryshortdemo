@@ -137,10 +137,8 @@ function normalizeAmountPreviews(
     return normalizePdfPlacement(input.slotPdfs?.[index] ?? null);
   });
 
-  const slotActive = Array.from({ length: MAX_AMOUNT_SLOTS }, (_, index) => {
-    const value = input.slotActive?.[index];
-    return typeof value === "boolean" ? value : true;
-  });
+  // Varianty na částku jsou vždy aktivní — přepínač dává smysl jen u zážitků.
+  const slotActive = Array.from({ length: MAX_AMOUNT_SLOTS }, () => true);
 
   return {
     slotPreviews,
@@ -151,8 +149,7 @@ function normalizeAmountPreviews(
     slotPdfs,
     customPdf: normalizePdfPlacement(input.customPdf ?? null),
     slotActive,
-    customActive:
-      typeof input.customActive === "boolean" ? input.customActive : true,
+    customActive: true,
   };
 }
 

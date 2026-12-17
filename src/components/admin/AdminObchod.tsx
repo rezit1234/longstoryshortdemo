@@ -716,30 +716,10 @@ export function AdminObchod({
           hidden={!hydrated}
           aria-hidden={!hydrated}
         >
-          {settings.amountSlots.map((amount, index) => {
-            const isVariantActive =
-              settings.amountPreviews.slotActive[index] !== false;
-            return (
-            <div
-              key={`amount-slot-${index}`}
-              className={[
-                "admin-amount-slot",
-                !isVariantActive ? "is-inactive" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-            >
+          {settings.amountSlots.map((amount, index) => (
+            <div key={`amount-slot-${index}`} className="admin-amount-slot">
               <div className="admin-amount-slot-head">
                 <span>Částka {index + 1}</span>
-                <span
-                  className={
-                    isVariantActive
-                      ? "admin-status is-active"
-                      : "admin-status is-inactive"
-                  }
-                >
-                  {isVariantActive ? "Aktivní" : "Neaktivní"}
-                </span>
               </div>
               <div className="admin-amount-slot-controls">
                 <div
@@ -761,30 +741,11 @@ export function AdminObchod({
                 </button>
               </div>
             </div>
-            );
-          })}
+          ))}
 
-          <div
-            className={[
-              "admin-amount-slot admin-amount-slot-custom",
-              settings.amountPreviews.customActive === false ? "is-inactive" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-          >
+          <div className="admin-amount-slot admin-amount-slot-custom">
             <div className="admin-amount-slot-head">
               <span>Částka 5</span>
-              <span
-                className={
-                  settings.amountPreviews.customActive !== false
-                    ? "admin-status is-active"
-                    : "admin-status is-inactive"
-                }
-              >
-                {settings.amountPreviews.customActive !== false
-                  ? "Aktivní"
-                  : "Neaktivní"}
-              </span>
             </div>
             <div className="admin-amount-slot-controls">
               <div
@@ -808,8 +769,9 @@ export function AdminObchod({
         <div className="admin-field" style={{ marginTop: 20 }}>
           <span className="admin-field-label">Podmínky uplatnění (klasická částka)</span>
           <textarea
+            className="admin-textarea-compact"
             value={settings.amountPreviews.classicCustomTerms ?? ""}
-            rows={4}
+            rows={2}
             placeholder="Volitelné. Když vyplníte, nahradí výchozí podmínky na PDF u klasické částky."
             onChange={(event) =>
               setSettings((current) => ({
@@ -830,8 +792,9 @@ export function AdminObchod({
           <div className="admin-field" style={{ marginTop: 12 }}>
             <span className="admin-field-label">Podmínky uplatnění (Zlatý univerzál)</span>
             <textarea
+              className="admin-textarea-compact"
               value={settings.amountPreviews.goldenCustomTerms ?? ""}
-              rows={4}
+              rows={2}
               placeholder="Volitelné. Když vyplníte, nahradí výchozí zlaté podmínky na PDF."
               onChange={(event) =>
                 setSettings((current) => ({
@@ -1115,13 +1078,8 @@ export function AdminObchod({
               ? settings.amountPreviews.customPdf ?? null
               : settings.amountPreviews.slotPdfs?.[activeAmountSlot] ?? null
           }
-          active={
-            activeAmountSlot === "custom"
-              ? settings.amountPreviews.customActive !== false
-              : settings.amountPreviews.slotActive[activeAmountSlot] !== false
-          }
           onClose={() => setActiveAmountSlot(null)}
-          onSave={({ amount, preview, pdf, active }) => {
+          onSave={({ amount, preview, pdf }) => {
             if (activeAmountSlot === "custom") {
               setSettings((current) => ({
                 ...current,
@@ -1129,7 +1087,7 @@ export function AdminObchod({
                   ...current.amountPreviews,
                   customPreview: preview,
                   customPdf: pdf,
-                  customActive: active,
+                  customActive: true,
                 },
               }));
               return;
@@ -1153,9 +1111,7 @@ export function AdminObchod({
                 ),
                 slotActive: (
                   current.amountPreviews.slotActive ?? [true, true, true, true]
-                ).map((slotActive, slotIndex) =>
-                  slotIndex === activeAmountSlot ? active : slotActive,
-                ),
+                ).map(() => true),
               },
             }));
           }}

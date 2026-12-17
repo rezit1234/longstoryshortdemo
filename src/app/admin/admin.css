@@ -2261,6 +2261,12 @@
   line-height: var(--readable-line-height-relaxed);
 }
 
+.admin-field textarea.admin-textarea-compact {
+  min-height: 3rem;
+  padding-top: 0.65rem;
+  padding-bottom: 0.65rem;
+}
+
 .admin-field input:focus,
 .admin-field textarea:focus,
 .admin-field select:focus {

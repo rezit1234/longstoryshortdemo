@@ -905,8 +905,9 @@ export function AdminExperienceSettingsDrawer({
           <label className="admin-field">
             <span>Podmínky uplatnění</span>
             <textarea
+              className="admin-textarea-compact"
               value={draft.customTerms ?? ""}
-              rows={5}
+              rows={2}
               placeholder="Volitelné. Když vyplníte, nahradí výchozí podmínky na PDF."
               onChange={(event) =>
                 updateDraft({ customTerms: event.target.value })
