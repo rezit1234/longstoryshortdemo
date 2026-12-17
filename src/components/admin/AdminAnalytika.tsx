@@ -159,6 +159,34 @@ function formatReportDateCs(isoDate: string) {
   return `${d}. ${m}. ${y}`;
 }
 
+function computeReportMoneyTotals(report: VoucherReport) {
+  let amountExVatCzk = 0;
+  let vatAmountCzk = 0;
+  let amountWithVatCzk = 0;
+  let incompleteVatCount = 0;
+  for (const row of report.vouchers) {
+    const vat = computeVatBreakdownForVoucher(
+      row.amountCzk,
+      row.vatLabel,
+      row.vatBreakdown,
+    );
+    amountWithVatCzk += vat.amountWithVatCzk;
+    if (vat.amountExVatCzk == null || vat.vatAmountCzk == null) {
+      incompleteVatCount += 1;
+    } else {
+      amountExVatCzk += vat.amountExVatCzk;
+      vatAmountCzk += vat.vatAmountCzk;
+    }
+  }
+  return {
+    count: report.vouchers.length,
+    amountExVatCzk,
+    vatAmountCzk,
+    amountWithVatCzk,
+    incompleteVatCount,
+  };
+}
+
 function downloadReportCsv(report: VoucherReport) {
   const header = [
     "Kód",
@@ -178,6 +206,7 @@ function downloadReportCsv(report: VoucherReport) {
     "Období od",
     "Období do",
   ];
+  const moneyTotals = computeReportMoneyTotals(report);
   const lines = [
     header.join(";"),
     ...report.vouchers.map((row) => {
@@ -209,16 +238,91 @@ function downloadReportCsv(report: VoucherReport) {
     }),
   ];
 
+  lines.push(
+    [
+      "Součet",
+      `${moneyTotals.count} ks`,
+      "",
+      "",
+      "",
+      "",
+      String(moneyTotals.amountExVatCzk),
+      String(moneyTotals.vatAmountCzk),
+      String(moneyTotals.amountWithVatCzk),
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ]
+      .map((cell) => `"${cell.replace(/"/g, '""')}"`)
+      .join(";"),
+  );
+
+  const dphRows = report.aggregateRows.filter(
+    (row) => row.section !== "Souhrn" && row.section !== "Podle uživatele",
+  );
+  if (dphRows.length > 0) {
+    lines.push("");
+    lines.push(
+      ["Sekce", "Položka", "Počet", "Bez DPH (Kč)", "DPH (Kč)", "S DPH (Kč)"].join(
+        ";",
+      ),
+    );
+    for (const row of dphRows) {
+      const isVatSection = row.section.startsWith("DPH");
+      lines.push(
+        [
+          row.section,
+          row.metric,
+          String(row.count),
+          isVatSection && row.amountExVatCzk != null
+            ? String(row.amountExVatCzk)
+            : "",
+          isVatSection && row.vatAmountCzk != null
+            ? String(row.vatAmountCzk)
+            : "",
+          String(row.amountCzk),
+        ]
+          .map((cell) => `"${cell.replace(/"/g, '""')}"`)
+          .join(";"),
+      );
+    }
+    lines.push(
+      [
+        "Součet",
+        "Celkem",
+        String(moneyTotals.count),
+        String(moneyTotals.amountExVatCzk),
+        String(moneyTotals.vatAmountCzk),
+        String(moneyTotals.amountWithVatCzk),
+      ]
+        .map((cell) => `"${cell.replace(/"/g, '""')}"`)
+        .join(";"),
+    );
+  }
+
   if ((report.staffRows?.length ?? 0) > 0) {
     lines.push("");
     lines.push(["Uživatel", "Role", "Vystaveno", "Uplatněno"].join(";"));
+    let issuedTotal = 0;
+    let redeemedTotal = 0;
     for (const row of report.staffRows ?? []) {
+      issuedTotal += row.issued;
+      redeemedTotal += row.redeemed;
       lines.push(
         [row.name, row.roleLabel, String(row.issued), String(row.redeemed)]
           .map((cell) => `"${cell.replace(/"/g, '""')}"`)
           .join(";"),
       );
     }
+    lines.push(
+      ["Součet", "", String(issuedTotal), String(redeemedTotal)]
+        .map((cell) => `"${cell.replace(/"/g, '""')}"`)
+        .join(";"),
+    );
   }
 
   const blob = new Blob(["\uFEFF" + lines.join("\n")], {
@@ -522,6 +626,15 @@ function ReportResultModal({
   const dphRows = report.aggregateRows.filter(
     (row) => row.section !== "Souhrn" && row.section !== "Podle uživatele",
   );
+  const moneyTotals = computeReportMoneyTotals(report);
+  const staffIssuedTotal = (report.staffRows ?? []).reduce(
+    (sum, row) => sum + row.issued,
+    0,
+  );
+  const staffRedeemedTotal = (report.staffRows ?? []).reduce(
+    (sum, row) => sum + row.redeemed,
+    0,
+  );
   const activityLabel =
     REPORT_ACTIVITIES.find((item) => item.key === report.activity)?.label ??
     "Vystavení i uplatnění";
@@ -621,6 +734,14 @@ function ReportResultModal({
                       </tr>
                     );
                   })}
+                  <tr className="admin-reports-total-row">
+                    <td>Součet</td>
+                    <td>Celkem</td>
+                    <td>{moneyTotals.count}</td>
+                    <td>{formatCzk(moneyTotals.amountExVatCzk)}</td>
+                    <td>{formatCzk(moneyTotals.vatAmountCzk)}</td>
+                    <td>{formatCzk(moneyTotals.amountWithVatCzk)}</td>
+                  </tr>
                 </tbody>
               </table>
             </div>
@@ -651,6 +772,12 @@ function ReportResultModal({
                         <td>{row.redeemed}</td>
                       </tr>
                     ))}
+                    <tr className="admin-reports-total-row">
+                      <td>Součet</td>
+                      <td></td>
+                      <td>{staffIssuedTotal}</td>
+                      <td>{staffRedeemedTotal}</td>
+                    </tr>
                   </tbody>
                 </table>
               </div>
@@ -711,6 +838,18 @@ function ReportResultModal({
                       </tr>
                     );
                   })}
+                  <tr className="admin-reports-total-row">
+                    <td>Součet</td>
+                    <td>{moneyTotals.count} ks</td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td>{formatCzk(moneyTotals.amountExVatCzk)}</td>
+                    <td>{formatCzk(moneyTotals.vatAmountCzk)}</td>
+                    <td>{formatCzk(moneyTotals.amountWithVatCzk)}</td>
+                  </tr>
                 </tbody>
               </table>
             </div>

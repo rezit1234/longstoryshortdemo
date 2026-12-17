@@ -399,7 +399,11 @@ export async function buildVoucherReportWorkbook(
       { header: "Uplatněno", key: "redeemed" },
     ];
     styleHeaderRow(staffSheet.getRow(1));
+    let issuedTotal = 0;
+    let redeemedTotal = 0;
     for (const row of report.staffRows) {
+      issuedTotal += row.issued;
+      redeemedTotal += row.redeemed;
       const excelRow = staffSheet.addRow({
         name: row.name,
         role: row.roleLabel,
@@ -411,8 +415,28 @@ export async function buildVoucherReportWorkbook(
       excelRow.getCell("issued").alignment = { horizontal: "right" };
       excelRow.getCell("redeemed").alignment = { horizontal: "right" };
     }
-    autofitColumns(staffSheet);
-    enableAutoFilter(staffSheet);
+    const staffLastDataRow = Math.max(1, staffSheet.rowCount);
+    enableAutoFilter(staffSheet, { lastDataRow: staffLastDataRow });
+    autofitColumns(staffSheet, { lastRow: staffLastDataRow });
+    staffSheet.addRow([]);
+    const staffTotalRow = staffSheet.addRow([
+      "Součet",
+      "",
+      issuedTotal,
+      redeemedTotal,
+    ]);
+    styleTotalRow(staffTotalRow);
+    for (const col of [1, 3, 4] as const) {
+      const cell = staffTotalRow.getCell(col);
+      cell.fill = TOTAL_FILL;
+      cell.font = { bold: true, name: "Calibri", size: 11 };
+      cell.alignment = {
+        vertical: "middle",
+        horizontal: col >= 3 ? "right" : "left",
+      };
+    }
+    staffTotalRow.getCell(3).numFmt = "#,##0";
+    staffTotalRow.getCell(4).numFmt = "#,##0";
   }
 
   const totalsSheet = workbook.addWorksheet("Součet");
@@ -465,7 +489,11 @@ export async function buildVoucherReportWorkbook(
   if (vatRateRows.length > 0) {
     totalsSheet.addRow([]);
     addSummaryKv(totalsSheet, "Rozpad DPH dle sazby", "", { bold: true });
+    let rateVatTotal = 0;
+    let rateExVatTotal = 0;
     for (const row of vatRateRows) {
+      rateVatTotal += row.vatAmountCzk ?? 0;
+      rateExVatTotal += row.amountExVatCzk ?? 0;
       addSummaryKv(
         totalsSheet,
         `DPH ${row.metric}`,
@@ -479,6 +507,21 @@ export async function buildVoucherReportWorkbook(
         { money: true },
       );
     }
+    totalsSheet.addRow([]);
+    addSummaryKv(totalsSheet, "Součet DPH (rozpad)", rateVatTotal, {
+      money: true,
+      bold: true,
+    });
+    addSummaryKv(totalsSheet, "Součet základ (rozpad)", rateExVatTotal, {
+      money: true,
+      bold: true,
+    });
+    addSummaryKv(
+      totalsSheet,
+      "Součet s DPH (rozpad)",
+      rateExVatTotal + rateVatTotal,
+      { money: true, bold: true },
+    );
   }
 
   if (moneyTotals.incompleteVatCount > 0) {

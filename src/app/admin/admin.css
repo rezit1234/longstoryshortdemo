@@ -4175,6 +4175,12 @@
   border-bottom: 0;
 }
 
+.admin-reports-table tr.admin-reports-total-row td {
+  font-weight: 700;
+  background: var(--admin-soft, #f3f3f3);
+  border-top: 1px solid var(--admin-line);
+}
+
 .admin-reports-table td:nth-child(3),
 .admin-reports-table th:nth-child(3) {
   white-space: nowrap;
