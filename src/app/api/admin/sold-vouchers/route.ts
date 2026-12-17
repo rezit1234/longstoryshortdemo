@@ -7,14 +7,18 @@ import {
 } from "@/lib/create-manual-sold-voucher";
 import { normalizeVoucherCode } from "@/data/admin-voucher-settings";
 import { enrichVouchersCanUndo } from "@/lib/redeem-sold-voucher";
-import { mapSoldVoucherRow, type SoldVoucherRow } from "@/lib/sold-vouchers";
+import {
+  enrichVouchersInvoiceFromOrders,
+  mapSoldVoucherRow,
+  type SoldVoucherRow,
+} from "@/lib/sold-vouchers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ShopId } from "@/data/admin-voucher-settings";
 import { isShopEnabled } from "@/data/shops";
 import { NextResponse } from "next/server";
 
 const LIST_SELECT =
-  "id, code, shop_id, product_name, item_kind, design, unit_price_czk, shipping_fee_share_czk, status, purchased_at, valid_until, buyer_name, buyer_email, buyer_phone, delivery_method, delivery_email, recipient_name, shipping_address, pdf_url, remaining_czk, redeemable_parts, is_gift, payment_method, payment_method_note, redeemed_note, redeemed_at, note, tracking_number, seats, remaining_seats";
+  "id, code, shop_id, product_name, item_kind, design, unit_price_czk, shipping_fee_share_czk, status, purchased_at, valid_until, buyer_name, buyer_email, buyer_phone, delivery_method, delivery_email, recipient_name, shipping_address, pdf_url, remaining_czk, redeemable_parts, is_gift, payment_method, payment_method_note, redeemed_note, redeemed_at, note, tracking_number, seats, remaining_seats, invoice_number, invoice_pdf_url, order_id";
 
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_SIZE = 100;
@@ -115,13 +119,27 @@ export async function GET(request: Request) {
       );
     }
 
-    const rows = (data ?? []) as Array<SoldVoucherRow & { id: string }>;
+    const rows = (data ?? []) as Array<
+      SoldVoucherRow & { id: string; order_id?: string | null }
+    >;
     const idsByCode = new Map(rows.map((row) => [row.code, row.id]));
+    const orderIdByCode = new Map(
+      rows.map((row) => [row.code, row.order_id ?? null]),
+    );
     let vouchers = rows.map(mapSoldVoucherRow);
     try {
       vouchers = await enrichVouchersCanUndo(admin, vouchers, idsByCode);
     } catch (enrichError) {
       console.error("sold-vouchers canUndo enrich", enrichError);
+    }
+    try {
+      vouchers = await enrichVouchersInvoiceFromOrders(
+        admin,
+        vouchers,
+        orderIdByCode,
+      );
+    } catch (enrichError) {
+      console.error("sold-vouchers invoice enrich", enrichError);
     }
 
     const total = count ?? vouchers.length;

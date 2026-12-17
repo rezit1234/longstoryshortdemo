@@ -513,6 +513,7 @@ export async function createManualSoldVoucher(
   }
 
   let invoiceNumber: string | null = null;
+  let invoicePdfUrl: string | null = null;
   let invoicePdfBytes: Buffer | null = null;
   if (invoicePayload) {
     const paymentLabel =
@@ -532,6 +533,7 @@ export async function createManualSoldVoucher(
       issuedAt: purchasedAt,
     });
     invoiceNumber = issued.invoiceNumber;
+    invoicePdfUrl = issued.pdfUrl;
     invoicePdfBytes = issued.pdfBytes;
   }
 
@@ -569,6 +571,8 @@ export async function createManualSoldVoucher(
     seats,
     remaining_seats: seats,
     pdf_terms: useA4 ? pdfTerms : null,
+    invoice_number: invoiceNumber,
+    invoice_pdf_url: invoicePdfUrl,
     issued_by: input.issuedBy?.trim() || null,
     payment_method: payment.paymentMethod,
     payment_method_note: payment.paymentMethodNote,

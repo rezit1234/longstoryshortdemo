@@ -6,6 +6,7 @@ import {
   type AdminVoucherShippingAddress,
   type AdminVoucherStatus,
 } from "@/data/admin-vouchers";
+import type { createAdminClient } from "@/lib/supabase/admin";
 import type { ShopId } from "@/data/admin-voucher-settings";
 import { formatCzk } from "@/data/vouchers";
 import {
@@ -50,6 +51,9 @@ export type SoldVoucherRow = {
   tracking_number?: string | null;
   seats?: number | null;
   remaining_seats?: number | null;
+  invoice_number?: string | null;
+  invoice_pdf_url?: string | null;
+  order_id?: string | null;
 };
 
 function formatDateCs(isoOrDate: string) {
@@ -237,5 +241,74 @@ export function mapSoldVoucherRow(row: SoldVoucherRow): AdminSoldVoucher {
         : status === "redeemed"
           ? "Uplatněno"
           : null,
+    invoiceNumber:
+      typeof row.invoice_number === "string" && row.invoice_number.trim()
+        ? row.invoice_number.trim()
+        : null,
+    invoicePdfUrl:
+      typeof row.invoice_pdf_url === "string" && row.invoice_pdf_url.trim()
+        ? row.invoice_pdf_url.trim()
+        : null,
   };
+}
+
+/**
+ * Doplní číslo/URL daňového dokladu z voucher_orders, pokud na poukazu chybí.
+ */
+export async function enrichVouchersInvoiceFromOrders(
+  admin: ReturnType<typeof createAdminClient>,
+  vouchers: AdminSoldVoucher[],
+  orderIdByCode: Map<string, string | null | undefined>,
+): Promise<AdminSoldVoucher[]> {
+  const missing = vouchers.filter(
+    (voucher) =>
+      !voucher.invoiceNumber &&
+      Boolean(orderIdByCode.get(voucher.code)?.trim()),
+  );
+  if (missing.length === 0) return vouchers;
+
+  const orderIds = [
+    ...new Set(
+      missing
+        .map((voucher) => orderIdByCode.get(voucher.code)?.trim() || "")
+        .filter(Boolean),
+    ),
+  ];
+  if (orderIds.length === 0) return vouchers;
+
+  const { data, error } = await admin
+    .from("voucher_orders")
+    .select("id, invoice_number, invoice_pdf_url")
+    .in("id", orderIds);
+
+  if (error || !data?.length) return vouchers;
+
+  const byOrderId = new Map(
+    data.map((row) => [
+      String(row.id),
+      {
+        invoiceNumber:
+          typeof row.invoice_number === "string" && row.invoice_number.trim()
+            ? row.invoice_number.trim()
+            : null,
+        invoicePdfUrl:
+          typeof row.invoice_pdf_url === "string" && row.invoice_pdf_url.trim()
+            ? row.invoice_pdf_url.trim()
+            : null,
+      },
+    ]),
+  );
+
+  return vouchers.map((voucher) => {
+    if (voucher.invoiceNumber) return voucher;
+    const orderId = orderIdByCode.get(voucher.code)?.trim();
+    if (!orderId) return voucher;
+    const fromOrder = byOrderId.get(orderId);
+    if (!fromOrder?.invoiceNumber || !fromOrder.invoicePdfUrl) return voucher;
+    return {
+      ...voucher,
+      invoiceNumber: fromOrder.invoiceNumber,
+      invoicePdfUrl: fromOrder.invoicePdfUrl,
+    };
+  });
 }

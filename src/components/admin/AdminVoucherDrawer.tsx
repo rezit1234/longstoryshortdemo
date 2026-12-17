@@ -25,10 +25,12 @@ import {
   canEditVoucherNote,
   canEditVoucherValidity,
   canEditVoucherValue,
+  canCreateVoucher,
   canRedeemVoucher,
   canResendVoucherEmail,
   canUndoLockedRedemption,
 } from "@/lib/auth";
+import { AresCompanyLookup } from "@/components/AresCompanyLookup";
 import { AdminActionModal } from "./AdminActionModal";
 import { AdminDismissButton } from "./AdminDismissButton";
 import { AdminSelect } from "./AdminSelect";
@@ -47,7 +49,8 @@ type ActionModalKind =
   | "phone"
   | "recipient"
   | "deliveryEmail"
-  | "value";
+  | "value"
+  | "invoice";
 
 function isVoucherFullyUnused(voucher: AdminSoldVoucher) {
   if (voucher.status === "redeemed" || voucher.status === "cancelled") {
@@ -377,11 +380,29 @@ function AdminVoucherDrawerPanel({
   const allowEditValue =
     canEditVoucherValue(user.role) && isVoucherFullyUnused(voucher);
   const allowResendEmail = canResendVoucherEmail(user.role);
+  const allowInvoice = canCreateVoucher(user.role);
   const [isClosing, setIsClosing] = useState(false);
   const [emailFeedback, setEmailFeedback] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionModal, setActionModal] = useState<ActionModalKind | null>(null);
+  const [invoiceBusy, setInvoiceBusy] = useState(false);
+  const [invoiceRecipientType, setInvoiceRecipientType] = useState<
+    "company" | "person" | null
+  >("company");
+  const [invoiceEmail, setInvoiceEmail] = useState(voucher.email ?? "");
+  const [invoiceCompanyId, setInvoiceCompanyId] = useState("");
+  const [invoiceCompanyName, setInvoiceCompanyName] = useState("");
+  const [invoiceVatId, setInvoiceVatId] = useState("");
+  const [invoiceAddressLine1, setInvoiceAddressLine1] = useState("");
+  const [invoiceCity, setInvoiceCity] = useState("");
+  const [invoicePostalCode, setInvoicePostalCode] = useState("");
+  const [invoiceFirstName, setInvoiceFirstName] = useState("");
+  const [invoiceLastName, setInvoiceLastName] = useState("");
+  const [invoiceNote, setInvoiceNote] = useState("");
+  const hasExistingInvoice = Boolean(
+    voucher.invoiceNumber && voucher.invoicePdfUrl,
+  );
   const [partialAmount, setPartialAmount] = useState("");
   const [partialSeats, setPartialSeats] = useState("1");
   const [redeemNote, setRedeemNote] = useState("");
@@ -864,6 +885,74 @@ function AdminVoucherDrawerPanel({
       setResendBusy(false);
     }
   }, [voucher.code]);
+
+  const handleSendInvoice = useCallback(async () => {
+    setInvoiceBusy(true);
+    setActionError(null);
+    setEmailFeedback(null);
+    try {
+      const response = await fetch(
+        `/api/admin/sold-vouchers/${encodeURIComponent(voucher.code)}/send-invoice`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            invoice: {
+              recipientType: invoiceRecipientType,
+              email: invoiceEmail,
+              companyId: invoiceCompanyId,
+              companyName: invoiceCompanyName,
+              vatId: invoiceVatId,
+              addressLine1: invoiceAddressLine1,
+              city: invoiceCity,
+              postalCode: invoicePostalCode,
+              firstName: invoiceFirstName,
+              lastName: invoiceLastName,
+              note: invoiceNote,
+            },
+          }),
+        },
+      );
+      const data = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        message?: string;
+        error?: string;
+        invoiceNumber?: string;
+        pdfUrl?: string;
+      };
+      if (!response.ok || !data.ok) {
+        setActionError(data.error || "Daňový doklad se nepodařilo odeslat.");
+        return;
+      }
+      if (data.invoiceNumber || data.pdfUrl) {
+        onUpsert({
+          ...voucher,
+          invoiceNumber: data.invoiceNumber ?? voucher.invoiceNumber,
+          invoicePdfUrl: data.pdfUrl ?? voucher.invoicePdfUrl,
+        });
+      }
+      setEmailFeedback(data.message || "Daňový doklad odeslán.");
+      setActionModal(null);
+    } catch {
+      setActionError("Daňový doklad se nepodařilo odeslat.");
+    } finally {
+      setInvoiceBusy(false);
+    }
+  }, [
+    invoiceAddressLine1,
+    invoiceCity,
+    invoiceCompanyId,
+    invoiceCompanyName,
+    invoiceEmail,
+    invoiceFirstName,
+    invoiceLastName,
+    invoiceNote,
+    invoicePostalCode,
+    invoiceRecipientType,
+    invoiceVatId,
+    onUpsert,
+    voucher,
+  ]);
 
   const partialSeatsCount = Math.round(Number(partialSeats));
   const partialSeatsValid =
@@ -1349,6 +1438,46 @@ function AdminVoucherDrawerPanel({
                 </span>
               </dd>
             </div>
+            <div>
+              <dt>Daňový doklad</dt>
+              <dd>
+                <span className="admin-voucher-drawer-pdf-actions">
+                  {hasExistingInvoice ? (
+                    <>
+                      <span>{voucher.invoiceNumber}</span>
+                      {voucher.invoicePdfUrl ? (
+                        <a
+                          className="admin-voucher-drawer-pdf-link"
+                          href={voucher.invoicePdfUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          PDF
+                        </a>
+                      ) : null}
+                    </>
+                  ) : (
+                    <span>Nevystaven</span>
+                  )}
+                  {allowInvoice ? (
+                    <button
+                      type="button"
+                      className="admin-voucher-drawer-pdf-link admin-voucher-drawer-resend-btn"
+                      onClick={() => {
+                        setInvoiceEmail(voucher.email ?? "");
+                        setActionError(null);
+                        openActionModal("invoice");
+                      }}
+                      disabled={invoiceBusy || actionBusy}
+                    >
+                      {hasExistingInvoice
+                        ? "Odeslat znovu"
+                        : "Vystavit a odeslat"}
+                    </button>
+                  ) : null}
+                </span>
+              </dd>
+            </div>
             {voucher.shippingAddress ? (
               <div className="admin-voucher-drawer-address">
                 <dt>Doručovací adresa</dt>
@@ -1802,6 +1931,189 @@ function AdminVoucherDrawerPanel({
               disabled={contactBusy}
               aria-label="E-mail příjemce"
             />
+          </AdminActionModal>
+
+          <AdminActionModal
+            open={actionModal === "invoice"}
+            title={
+              hasExistingInvoice
+                ? "Odeslat daňový doklad"
+                : "Vystavit daňový doklad"
+            }
+            description={
+              <>
+                Poukaz <strong>{voucher.code}</strong>
+                {hasExistingInvoice
+                  ? `. Doklad ${voucher.invoiceNumber} už existuje — zadejte e-mail příjemce.`
+                  : ". Vyplňte údaje a doklad se vystaví a odešle e-mailem."}
+              </>
+            }
+            confirmLabel={
+              hasExistingInvoice ? "Odeslat" : "Vystavit a odeslat"
+            }
+            busy={invoiceBusy}
+            confirmDisabled={
+              !invoiceEmail.trim() ||
+              (!hasExistingInvoice && !invoiceRecipientType)
+            }
+            error={actionError}
+            onConfirm={() => void handleSendInvoice()}
+            onClose={closeActionModal}
+          >
+            {!hasExistingInvoice ? (
+              <>
+                <div className="admin-field">
+                  <span>Doklad vystavit</span>
+                  <div
+                    className={
+                      invoiceRecipientType === "person"
+                        ? "admin-add-voucher-tabs is-amount"
+                        : "admin-add-voucher-tabs"
+                    }
+                    role="tablist"
+                    aria-label="Typ daňového dokladu"
+                  >
+                    <span
+                      className="admin-add-voucher-tabs-indicator"
+                      aria-hidden
+                    />
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={invoiceRecipientType === "company"}
+                      className={
+                        invoiceRecipientType === "company"
+                          ? "is-active"
+                          : undefined
+                      }
+                      onClick={() => setInvoiceRecipientType("company")}
+                    >
+                      Na firmu
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={invoiceRecipientType === "person"}
+                      className={
+                        invoiceRecipientType === "person"
+                          ? "is-active"
+                          : undefined
+                      }
+                      onClick={() => setInvoiceRecipientType("person")}
+                    >
+                      Na jméno
+                    </button>
+                  </div>
+                </div>
+
+                {invoiceRecipientType === "company" ? (
+                  <AresCompanyLookup
+                    fieldClassName="admin-field"
+                    value={{
+                      companyId: invoiceCompanyId,
+                      companyName: invoiceCompanyName,
+                      vatId: invoiceVatId,
+                      addressLine1: invoiceAddressLine1,
+                      city: invoiceCity,
+                      postalCode: invoicePostalCode,
+                    }}
+                    onChange={(next) => {
+                      if (next.companyId !== undefined) {
+                        setInvoiceCompanyId(next.companyId);
+                      }
+                      if (next.companyName !== undefined) {
+                        setInvoiceCompanyName(next.companyName);
+                      }
+                      if (next.vatId !== undefined) {
+                        setInvoiceVatId(next.vatId);
+                      }
+                      if (next.addressLine1 !== undefined) {
+                        setInvoiceAddressLine1(next.addressLine1);
+                      }
+                      if (next.city !== undefined) setInvoiceCity(next.city);
+                      if (next.postalCode !== undefined) {
+                        setInvoicePostalCode(next.postalCode);
+                      }
+                    }}
+                  />
+                ) : null}
+
+                {invoiceRecipientType === "person" ? (
+                  <>
+                    <label className="admin-field">
+                      <span>Jméno</span>
+                      <input
+                        type="text"
+                        value={invoiceFirstName}
+                        onChange={(event) =>
+                          setInvoiceFirstName(event.target.value)
+                        }
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Příjmení</span>
+                      <input
+                        type="text"
+                        value={invoiceLastName}
+                        onChange={(event) =>
+                          setInvoiceLastName(event.target.value)
+                        }
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Ulice a číslo</span>
+                      <input
+                        type="text"
+                        value={invoiceAddressLine1}
+                        onChange={(event) =>
+                          setInvoiceAddressLine1(event.target.value)
+                        }
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>Město</span>
+                      <input
+                        type="text"
+                        value={invoiceCity}
+                        onChange={(event) => setInvoiceCity(event.target.value)}
+                      />
+                    </label>
+                    <label className="admin-field">
+                      <span>PSČ</span>
+                      <input
+                        type="text"
+                        value={invoicePostalCode}
+                        onChange={(event) =>
+                          setInvoicePostalCode(event.target.value)
+                        }
+                      />
+                    </label>
+                  </>
+                ) : null}
+              </>
+            ) : null}
+
+            <label className="admin-field">
+              <span>E-mail pro daňový doklad</span>
+              <input
+                type="email"
+                value={invoiceEmail}
+                onChange={(event) => setInvoiceEmail(event.target.value)}
+                placeholder="jan@email.cz"
+              />
+            </label>
+
+            {!hasExistingInvoice ? (
+              <label className="admin-field">
+                <span>Poznámka (volitelné)</span>
+                <input
+                  type="text"
+                  value={invoiceNote}
+                  onChange={(event) => setInvoiceNote(event.target.value)}
+                  placeholder="Např. dodatečné vystavení"
+                />
+              </label>
+            ) : null}
           </AdminActionModal>
 
           <AdminActionModal

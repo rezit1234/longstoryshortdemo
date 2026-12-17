@@ -79,6 +79,10 @@ export type AdminSoldVoucher = {
   redeemedNote?: string | null;
   /** Zobrazení v tabulce: poznámka z Excelu nebo jméno admina. */
   redeemedLabel?: string | null;
+  /** Číslo daňového dokladu, pokud už byl vystaven. */
+  invoiceNumber?: string | null;
+  /** URL PDF daňového dokladu. */
+  invoicePdfUrl?: string | null;
 };
 
 export const ADMIN_VOUCHER_STATUS_LABELS: Record<AdminVoucherStatus, string> = {
