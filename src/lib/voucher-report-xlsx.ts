@@ -260,6 +260,9 @@ export async function buildVoucherReportWorkbook(
       row.vatLabel,
       row.vatBreakdown,
     );
+    const vatDetail = formatVatBreakdownDetail(vat.parts, {
+      separator: "\n",
+    });
     const excelRow = vouchersSheet.addRow({
       code: row.code,
       variant: row.variantName,
@@ -271,7 +274,7 @@ export async function buildVoucherReportWorkbook(
       vatAmount: vat.vatAmountCzk,
       amountWithVat: vat.amountWithVatCzk,
       vat: row.vatLabel,
-      vatDetail: formatVatBreakdownDetail(vat.parts),
+      vatDetail,
       regime: row.taxRegime === "legacy" ? "Legacy" : "VOUCHY",
       issuedBy: row.issuedByName ?? "",
       redeemedBy: row.redeemedByName ?? "",
@@ -280,6 +283,11 @@ export async function buildVoucherReportWorkbook(
     setMoneyCell(excelRow.getCell("amountExVat"), vat.amountExVatCzk);
     setMoneyCell(excelRow.getCell("vatAmount"), vat.vatAmountCzk);
     setMoneyCell(excelRow.getCell("amountWithVat"), vat.amountWithVatCzk);
+    const detailCell = excelRow.getCell("vatDetail");
+    detailCell.alignment = { wrapText: true, vertical: "top", horizontal: "left" };
+    if (vat.parts.length > 1) {
+      excelRow.height = Math.max(excelRow.height ?? 15, 15 * vat.parts.length + 6);
+    }
   }
 
   const vouchersLastDataRow = Math.max(1, vouchersSheet.rowCount);
@@ -291,10 +299,22 @@ export async function buildVoucherReportWorkbook(
   vouchersSheet.getColumn(7).width = 14;
   vouchersSheet.getColumn(8).width = 12;
   vouchersSheet.getColumn(9).width = 14;
-  vouchersSheet.getColumn(11).width = Math.min(
-    Math.max(vouchersSheet.getColumn(11).width ?? 28, 28),
-    48,
-  );
+  // Rozpad DPH: šířka podle nejdelšího řádku rozpadu (min. 42, max. 72).
+  let vatDetailWidth = 42;
+  vouchersSheet.eachRow({ includeEmpty: false }, (row) => {
+    if (row.number === 1 || row.number > vouchersLastDataRow) return;
+    const value = row.getCell("vatDetail").value;
+    const text = typeof value === "string" ? value : "";
+    for (const line of text.split("\n")) {
+      vatDetailWidth = Math.max(vatDetailWidth, Math.min(72, line.length + 2));
+    }
+  });
+  vouchersSheet.getColumn("vatDetail").width = vatDetailWidth;
+  vouchersSheet.getRow(1).getCell("vatDetail").alignment = {
+    wrapText: true,
+    vertical: "middle",
+    horizontal: "left",
+  };
 
   // Součet pod filtrem, ať zůstane vidět i po filtrování řádků.
   vouchersSheet.addRow([]);
