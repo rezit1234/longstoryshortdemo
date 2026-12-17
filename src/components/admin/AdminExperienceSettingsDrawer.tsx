@@ -798,7 +798,7 @@ export function AdminExperienceSettingsDrawer({
 
           <div className="admin-toggle-block admin-variant-active-toggle">
             <div className="admin-toggle-head">
-              <strong>Aktivní</strong>
+              <strong>{draft.active !== false ? "Aktivní" : "Neaktivní"}</strong>
               <button
                 type="button"
                 className={draft.active !== false ? "admin-switch is-on" : "admin-switch"}

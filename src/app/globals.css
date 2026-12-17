@@ -351,6 +351,25 @@ button {
   color: var(--muted);
 }
 
+.amount-design-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-bottom: 0.35rem;
+}
+
+.amount-design-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+}
+
+.amount-design-chip.is-golden.is-active {
+  border-color: #b08d3a;
+  background: color-mix(in srgb, #c4a35a 18%, white);
+  color: #6b5218;
+}
+
 .amount-panel {
   display: flex;
   flex-direction: column;

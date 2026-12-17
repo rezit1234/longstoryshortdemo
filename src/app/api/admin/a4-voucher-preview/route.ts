@@ -5,6 +5,7 @@ import {
   generateA4VoucherPdf,
   shopUsesHardcodedA4Pdf,
 } from "@/lib/voucher-a4-pdf";
+import { normalizeAmountDesign } from "@/lib/voucher-design";
 
 function asShopId(value: unknown): ShopId | null {
   if (value === "lss" || value === "bistrocentral" || value === "culinaryacademy") {
@@ -36,9 +37,14 @@ export async function GET(request: Request) {
 
   const kindParam = url.searchParams.get("kind");
   const kind = kindParam === "amount" ? "amount" : "experience";
+  const design = normalizeAmountDesign(url.searchParams.get("design"));
   const serviceTitle =
     url.searchParams.get("title")?.trim() ||
-    (kind === "amount" ? "Dárkový poukaz" : "Chef's Table");
+    (kind === "amount"
+      ? design === "golden"
+        ? "Zlatý univerzál"
+        : "Dárkový poukaz"
+      : "Chef's Table");
   const amountCzk = asPositiveNumber(url.searchParams.get("amount"), 1000);
   const selfPurchase =
     url.searchParams.get("self") === "1" ||
@@ -61,6 +67,7 @@ export async function GET(request: Request) {
     shopId,
     code: generateVoucherCode(shopId),
     kind,
+    design,
     serviceTitle,
     amountCzk,
     recipientName,

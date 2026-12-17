@@ -8,12 +8,17 @@ import {
   shopUsesHardcodedA4Pdf,
   type A4VoucherKind,
 } from "@/lib/voucher-a4-pdf";
+import {
+  amountServiceTitle,
+  normalizeAmountDesign,
+} from "@/lib/voucher-design";
 
 export type SoldVoucherPdfSource = {
   code: string;
   shop_id: string;
   product_name: string | null;
   item_kind: string | null;
+  design?: string | null;
   unit_price_czk: number | null;
   buyer_name: string | null;
   recipient_name: string | null;
@@ -32,10 +37,6 @@ function asShopId(value: string): ShopId {
     return value;
   }
   return "lss";
-}
-
-function formatAmountTitle(amountCzk: number) {
-  return `${Math.round(amountCzk).toLocaleString("cs-CZ")} Kč`;
 }
 
 function createIssuedPdfPath(shopId: ShopId, code: string) {
@@ -65,6 +66,7 @@ export async function regenerateSoldVoucherPdfIfSupported(
   const kind: A4VoucherKind =
     row.item_kind === "experience" ? "experience" : "amount";
   const amountCzk = Number(row.unit_price_czk) || 0;
+  const design = normalizeAmountDesign(row.design);
   const productName = String(row.product_name || "").trim() || "Dárkový poukaz";
   const recipientName =
     String(row.recipient_name || "").trim() ||
@@ -81,8 +83,11 @@ export async function regenerateSoldVoucherPdfIfSupported(
     shopId,
     code,
     kind,
+    design,
     serviceTitle:
-      kind === "experience" ? productName : formatAmountTitle(amountCzk),
+      kind === "experience"
+        ? productName
+        : amountServiceTitle(amountCzk, design),
     amountCzk,
     recipientName,
     fromName,

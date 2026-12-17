@@ -13,6 +13,7 @@ import {
   isManualPaymentMethod,
   type ManualPaymentMethod,
 } from "@/lib/voucher-payment-method";
+import { normalizeAmountDesign } from "@/lib/voucher-design";
 import { parseRedeemableParts } from "@/lib/voucher-redemption";
 
 export type SoldVoucherRow = {
@@ -31,6 +32,7 @@ export type SoldVoucherRow = {
   shipping_address: AdminVoucherShippingAddress | null;
   pdf_url?: string | null;
   item_kind?: string | null;
+  design?: string | null;
   remaining_czk?: number | null;
   redeemable_parts?: unknown;
   is_gift?: boolean | null;
@@ -161,6 +163,8 @@ export function mapSoldVoucherRow(row: SoldVoucherRow): AdminSoldVoucher {
         ? row.pdf_url.trim()
         : null,
     itemKind,
+    design:
+      itemKind === "amount" ? normalizeAmountDesign(row.design) : null,
     unitPriceCzk: Number(row.unit_price_czk) || 0,
     remainingCzk:
       itemKind === "amount"

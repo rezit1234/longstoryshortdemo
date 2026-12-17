@@ -38,6 +38,10 @@ import {
   settingsToExperienceVouchers,
 } from "@/lib/voucher-settings";
 import {
+  shopSupportsGoldenAmount,
+  type AmountVoucherDesign,
+} from "@/lib/voucher-design";
+import {
   experienceSupportsSeatQuantity,
   formatPersonsCs,
   SEAT_QUANTITY_MAX,
@@ -443,6 +447,7 @@ type CheckoutItem =
   | {
       kind: "amount";
       amount: number;
+      design: AmountVoucherDesign;
       preview: ExperienceGalleryImage;
     }
   | {
@@ -1323,11 +1328,13 @@ export function VoucherShop({ shopId = "lss" }: { shopId?: ShopId } = {}) {
                   amountMarkSrc={brand.amountMarkSrc}
                   amountMarkCompact={brand.amountMarkCompact}
                   showCustom={amountCustomActive}
+                  showDesignPicker={shopSupportsGoldenAmount(shopId)}
                   onSelect={setSelectedAmount}
-                  onBuy={(amount) =>
+                  onBuy={(amount, design) =>
                     setCheckoutItem({
                       kind: "amount",
                       amount,
+                      design,
                       preview: resolveAmountCheckoutPreview(
                         amount,
                         amountVouchers,
@@ -1499,12 +1506,16 @@ function CheckoutPanel({
   const invoiceRequired = itemsTotal >= INVOICE_REQUIRED_FROM_CZK;
   const title =
     item.kind === "amount"
-      ? `Poukaz na částku ${formatCzk(item.amount)}`
+      ? item.design === "golden"
+        ? `Zlatý univerzál ${formatCzk(item.amount)}`
+        : `Poukaz na částku ${formatCzk(item.amount)}`
       : item.title;
   const subtitle =
     item.kind === "experience"
       ? item.subtitle
-      : `Dárkový poukaz ${brandName}`;
+      : item.design === "golden"
+        ? `Platí i v Culinary Academy · ${brandName}`
+        : `Dárkový poukaz ${brandName}`;
 
   useEffect(() => {
     if (!seatProduct) return;
@@ -1680,7 +1691,11 @@ function CheckoutPanel({
           shopId,
           item:
             item.kind === "amount"
-              ? { kind: "amount", amount: item.amount }
+              ? {
+                  kind: "amount",
+                  amount: item.amount,
+                  design: item.design,
+                }
               : {
                   kind: "experience",
                   id: item.id,
@@ -2417,6 +2432,7 @@ function AmountPanel({
   amountMarkSrc,
   amountMarkCompact,
   showCustom = true,
+  showDesignPicker = false,
   onSelect,
   onBuy,
 }: {
@@ -2426,9 +2442,11 @@ function AmountPanel({
   amountMarkSrc?: string;
   amountMarkCompact?: boolean;
   showCustom?: boolean;
+  showDesignPicker?: boolean;
   onSelect: (amount: number) => void;
-  onBuy: (amount: number) => void;
+  onBuy: (amount: number, design: AmountVoucherDesign) => void;
 }) {
+  const [design, setDesign] = useState<AmountVoucherDesign>("classic");
   const [isCustom, setIsCustom] = useState(
     () => showCustom && vouchers.length === 0,
   );
@@ -2544,6 +2562,38 @@ function AmountPanel({
         </strong>
       </div>
 
+      {showDesignPicker ? (
+        <div className="amount-design-picker" role="group" aria-label="Vzhled poukazu">
+          <p className="panel-lead">Vyberte vzhled poukazu</p>
+          <div className="amount-design-grid">
+            <button
+              type="button"
+              className={
+                design === "classic"
+                  ? "amount-chip amount-design-chip is-active"
+                  : "amount-chip amount-design-chip"
+              }
+              aria-pressed={design === "classic"}
+              onClick={() => setDesign("classic")}
+            >
+              Klasický
+            </button>
+            <button
+              type="button"
+              className={
+                design === "golden"
+                  ? "amount-chip amount-design-chip is-active is-golden"
+                  : "amount-chip amount-design-chip is-golden"
+              }
+              aria-pressed={design === "golden"}
+              onClick={() => setDesign("golden")}
+            >
+              Zlatý univerzál
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <p className="panel-lead">Vyberte hodnotu poukazu</p>
 
       <div className="amount-chip-scroller-wrap">
@@ -2638,13 +2688,15 @@ function AmountPanel({
         disabled={isCustom && !hasValidCustom}
         onClick={() => {
           if (isCustom && !hasValidCustom) return;
-          onBuy(displayAmount);
+          onBuy(displayAmount, showDesignPicker ? design : "classic");
         }}
       >
         <CartIcon className="buy-button-icon" />
         {isCustom && !hasValidCustom
           ? "Koupit poukaz na částku - Kč"
-          : `Koupit poukaz na částku ${formatCzk(displayAmount)}`}
+          : design === "golden" && showDesignPicker
+            ? `Koupit Zlatý univerzál ${formatCzk(displayAmount)}`
+            : `Koupit poukaz na částku ${formatCzk(displayAmount)}`}
       </button>
     </section>
   );

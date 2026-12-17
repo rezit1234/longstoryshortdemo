@@ -243,7 +243,11 @@ function invoicePayload(form: CheckoutFormPayload) {
 
 function itemPayload(item: CheckoutCartItem, seats: number | null) {
   if (item.kind === "amount") {
-    return { kind: "amount", amount: item.amount };
+    return {
+      kind: "amount",
+      amount: item.amount,
+      design: item.design === "golden" ? "golden" : "classic",
+    };
   }
   return {
     kind: "experience",

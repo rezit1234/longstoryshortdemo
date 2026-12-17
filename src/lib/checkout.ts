@@ -2,6 +2,12 @@ import type { ShopId } from "@/data/admin-voucher-settings";
 import { isShopEnabled } from "@/data/shops";
 import { normalizeAppBaseUrl } from "@/lib/app-base-url";
 import {
+  amountProductName,
+  isAmountDesign,
+  normalizeAmountDesign,
+  type AmountVoucherDesign,
+} from "@/lib/voucher-design";
+import {
   experienceSupportsSeatQuantity,
   SEAT_QUANTITY_MAX,
   SEAT_QUANTITY_MIN,
@@ -22,6 +28,8 @@ export const INVOICE_REQUIRED_FROM_CZK = 10_001;
 export type CheckoutAmountItem = {
   kind: "amount";
   amount: number;
+  /** Klasický (bílý) nebo Zlatý univerzál. */
+  design?: AmountVoucherDesign;
 };
 
 export type CheckoutExperienceItem = {
@@ -100,7 +108,7 @@ export function unitPriceFromItem(item: CheckoutCartItem) {
 
 export function itemLabel(item: CheckoutCartItem) {
   if (item.kind === "amount") {
-    return `Poukaz ${item.amount} Kč`;
+    return amountProductName(item.amount, normalizeAmountDesign(item.design));
   }
   return item.title.trim() || "Zážitek";
 }
@@ -134,6 +142,14 @@ export function validateCheckoutPayload(body: CreatePaymentRequestBody): string 
   const unit = unitPriceFromItem(body.item);
   if (!Number.isFinite(unit) || unit < 100 || unit > 500_000) {
     return "Neplatná částka.";
+  }
+
+  if (
+    body.item.kind === "amount" &&
+    body.item.design != null &&
+    !isAmountDesign(body.item.design)
+  ) {
+    return "Neplatný vzhled poukazu.";
   }
 
   if (!form.buyerName?.trim()) return "Vyplňte jméno.";

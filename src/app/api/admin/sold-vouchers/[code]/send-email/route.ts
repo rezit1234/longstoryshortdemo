@@ -81,7 +81,7 @@ export async function POST(
     const { data, error } = await admin
       .from("sold_vouchers")
       .select(
-        "code, shop_id, product_name, item_kind, unit_price_czk, valid_until, purchased_at, buyer_name, buyer_email, recipient_name, delivery_method, delivery_email, message, pdf_url, is_gift",
+        "code, shop_id, product_name, item_kind, design, unit_price_czk, valid_until, purchased_at, buyer_name, buyer_email, recipient_name, delivery_method, delivery_email, message, pdf_url, is_gift",
       )
       .eq("code_normalized", code)
       .maybeSingle();

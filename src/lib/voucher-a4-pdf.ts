@@ -4,6 +4,10 @@ import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import QRCode from "qrcode";
 import type { ShopId } from "@/data/admin-voucher-settings";
+import {
+  normalizeAmountDesign,
+  type AmountVoucherDesign,
+} from "@/lib/voucher-design";
 
 const PAGE_WIDTH = 595.2756;
 const PAGE_HEIGHT = 841.8898;
@@ -19,6 +23,8 @@ const LABEL_VALUE_GAP = 16.8;
 const FOOTER_Y = 41.2;
 /** Jemné oddělovací linky (ne plná čerň). */
 const RULE_COLOR = rgb(0.72, 0.72, 0.72);
+const GOLD_RULE_COLOR = rgb(0.72, 0.58, 0.28);
+const GOLD_ACCENT = rgb(0.55, 0.42, 0.16);
 const RULE_THICKNESS = 0.25;
 const COLUMN_GUTTER = 16;
 /** Výška horního designu = výška souhrnu pod přehybem (přeložitelná karta). */
@@ -39,6 +45,7 @@ type ShopA4Config = {
   footerLeft: string;
   footerRight: string;
   terms: string[];
+  goldenTerms: string[];
   logo: "pill" | "bistro";
 };
 
@@ -54,6 +61,12 @@ const SHOP_A4: Record<"lss" | "bistrocentral", ShopA4Config> = {
       "Dárkové poukazy jsou nevratné a nemají žádnou peněžní hodnotu. Poukazy mají platnost do konce měsíce rok od zakoupení.",
       "Pro rezervace ubytování na konkrétní pokoj nebo ubytování s tarifem NON-REFUNDABLE pomocí poukazů s konkrétní peněžní hodnotou nás, prosím, kontaktujte přímo na recepci hostelu.",
     ],
+    goldenTerms: [
+      "Zlatý univerzál Long Story Short s konkrétní peněžní hodnotou je možné využít k nákupu ubytování nebo jako způsob platby v restauraci Eatery & Bakery, kavárně Café Bar, v Bistro Central i v Culinary Academy.",
+      "Poukaz lze uplatnit i částečně; zbývající hodnota zůstává k dispozici do konce platnosti.",
+      "Dárkové poukazy jsou nevratné a nemají žádnou peněžní hodnotu. Poukazy mají platnost do konce měsíce rok od zakoupení.",
+      "Pro rezervace ubytování na konkrétní pokoj nebo ubytování s tarifem NON-REFUNDABLE pomocí poukazů s konkrétní peněžní hodnotou nás, prosím, kontaktujte přímo na recepci hostelu.",
+    ],
   },
   bistrocentral: {
     headerRight: "B I S T R O C E N T R A L . C Z",
@@ -62,6 +75,11 @@ const SHOP_A4: Record<"lss" | "bistrocentral", ShopA4Config> = {
     logo: "bistro",
     terms: [
       "Dárkové poukazy Bistro Central s konkrétní peněžní hodnotou je možné využít jako způsob platby v Bistro Central nebo v našem dalším podniku Long Story Short, konkrétně v restauraci Eatery & Bakery, kavárně Café Bar nebo na ubytování v hostelu.",
+      "Dárkové poukazy jsou nevratné a nemají žádnou peněžní hodnotu. Poukazy mají platnost do konce měsíce rok od zakoupení.",
+    ],
+    goldenTerms: [
+      "Zlatý univerzál Bistro Central s konkrétní peněžní hodnotou je možné využít jako způsob platby v Bistro Central, v Long Story Short (Eatery & Bakery, Café Bar, ubytování) i v Culinary Academy.",
+      "Poukaz lze uplatnit i částečně; zbývající hodnota zůstává k dispozici do konce platnosti.",
       "Dárkové poukazy jsou nevratné a nemají žádnou peněžní hodnotu. Poukazy mají platnost do konce měsíce rok od zakoupení.",
     ],
   },
@@ -74,6 +92,8 @@ export type A4VoucherPdfInput = {
   code: string;
   /** Zážitek = „Služba“, částka = „Částka“. */
   kind?: A4VoucherKind;
+  /** Jen u částky: klasický vs zlatý vzhled. */
+  design?: AmountVoucherDesign;
   serviceTitle: string;
   amountCzk: number;
   recipientName?: string | null;
@@ -238,13 +258,14 @@ function drawHorizontalRule(
   y: number,
   x1 = 0,
   x2 = PAGE_WIDTH,
+  color = RULE_COLOR,
 ) {
   page.drawRectangle({
     x: x1,
     y: y - RULE_THICKNESS / 2,
     width: x2 - x1,
     height: RULE_THICKNESS,
-    color: RULE_COLOR,
+    color,
   });
 }
 
@@ -259,6 +280,14 @@ export async function generateA4VoucherPdf(
   }
 
   const config = SHOP_A4[input.shopId];
+  const design =
+    input.kind === "amount"
+      ? normalizeAmountDesign(input.design)
+      : "classic";
+  const isGolden = design === "golden";
+  const ink = isGolden ? GOLD_ACCENT : rgb(0, 0, 0);
+  const ruleColor = isGolden ? GOLD_RULE_COLOR : RULE_COLOR;
+  const terms = isGolden ? config.goldenTerms : config.terms;
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
@@ -275,12 +304,12 @@ export async function generateA4VoucherPdf(
     await drawBistroLogo(doc, page);
   }
 
-  page.drawText(HEADER_LEFT, {
+  page.drawText(isGolden ? "Z L A T Ý   U N I V E R Z Á L" : HEADER_LEFT, {
     x: HEADER_LEFT_X,
     y: HEADER_LEFT_Y,
-    size: HEADER_LEFT_SIZE,
+    size: isGolden ? 7.1 : HEADER_LEFT_SIZE,
     font: fontBold,
-    color: rgb(0, 0, 0),
+    color: ink,
   });
 
   const headerRightWidth = fontBold.widthOfTextAtSize(
@@ -292,11 +321,11 @@ export async function generateA4VoucherPdf(
     y: HEADER_RIGHT_Y,
     size: HEADER_RIGHT_SIZE,
     font: fontBold,
-    color: rgb(0, 0, 0),
+    color: ink,
   });
 
   // Přehyb: vodorovná linka pod designem (stejná výška jako souhrn pod ní)
-  drawHorizontalRule(page, HEADER_LINE_Y);
+  drawHorizontalRule(page, HEADER_LINE_Y, 0, PAGE_WIDTH, ruleColor);
 
   const columnDividerX = (LEFT_X + CONTENT_RIGHT) / 2;
   const rightColX = columnDividerX + COLUMN_GUTTER;
@@ -309,7 +338,7 @@ export async function generateA4VoucherPdf(
     y: CUT_LINE_Y,
     width: RULE_THICKNESS,
     height: HEADER_LINE_Y - CUT_LINE_Y,
-    color: RULE_COLOR,
+    color: ruleColor,
   });
 
   // Dárek = Od + Zpráva. Nákup pro sebe = kompaktní layout bez prázdných polí.
@@ -331,20 +360,25 @@ export async function generateA4VoucherPdf(
     firstLabelY - index * (LABEL_VALUE_GAP + rowGap);
   const rowValueY = (index: number) => rowLabelY(index) - LABEL_VALUE_GAP;
 
-  const titleLabel = input.kind === "amount" ? "Částka" : "Služba";
+  const titleLabel =
+    input.kind === "amount"
+      ? isGolden
+        ? "Zlatý univerzál"
+        : "Částka"
+      : "Služba";
   page.drawText(titleLabel, {
     x: LEFT_X,
     y: rowLabelY(0),
     size: LABEL_SIZE,
     font: fontRegular,
-    color: rgb(0, 0, 0),
+    color: ink,
   });
   page.drawText("Kód poukazu", {
     x: rightColX,
     y: rowLabelY(0),
     size: LABEL_SIZE,
     font: fontRegular,
-    color: rgb(0, 0, 0),
+    color: ink,
   });
 
   const title =
@@ -361,7 +395,7 @@ export async function generateA4VoucherPdf(
       y: titleY,
       size,
       font: fontBold,
-      color: rgb(0, 0, 0),
+      color: ink,
     });
     titleY -= TITLE_SIZE + 4;
   }
@@ -373,7 +407,7 @@ export async function generateA4VoucherPdf(
     y: rowValueY(0),
     size: codeSize,
     font: fontBold,
-    color: rgb(0, 0, 0),
+    color: ink,
   });
 
   if (isGiftLayout) {
@@ -481,7 +515,7 @@ export async function generateA4VoucherPdf(
   }
 
   // Oddělovací linka pod souhrnem (celá šířka)
-  drawHorizontalRule(page, CUT_LINE_Y);
+  drawHorizontalRule(page, CUT_LINE_Y, 0, PAGE_WIDTH, ruleColor);
 
   const termsHeaderSize = 8.3;
   const bodySize = 9.7;
@@ -494,11 +528,11 @@ export async function generateA4VoucherPdf(
     y,
     size: termsHeaderSize,
     font: fontBold,
-    color: rgb(0, 0, 0),
+    color: ink,
   });
   y -= 21.4;
 
-  for (const para of config.terms) {
+  for (const para of terms) {
     const lines = wrapText(fontRegular, para, bodySize, CONTENT_WIDTH);
     for (const line of lines) {
       page.drawText(line, {

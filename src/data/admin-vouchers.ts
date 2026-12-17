@@ -49,6 +49,8 @@ export type AdminSoldVoucher = {
   /** Veřejná URL vygenerovaného PDF (kód + QR). */
   pdfUrl?: string | null;
   itemKind?: AdminVoucherItemKind;
+  /** Klasický / zlatý — jen u částky. */
+  design?: "classic" | "golden" | null;
   unitPriceCzk?: number;
   remainingCzk?: number | null;
   /** Celkový počet osob (Chef's Table). */

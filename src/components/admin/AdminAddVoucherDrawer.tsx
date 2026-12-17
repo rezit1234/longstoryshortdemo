@@ -25,6 +25,10 @@ import {
   SEAT_QUANTITY_MIN,
 } from "@/lib/voucher-redemption";
 import {
+  shopSupportsGoldenAmount,
+  type AmountVoucherDesign,
+} from "@/lib/voucher-design";
+import {
   MANUAL_PAYMENT_METHOD_LABELS,
   MANUAL_PAYMENT_METHODS,
   type ManualPaymentMethod,
@@ -120,7 +124,16 @@ export function AdminAddVoucherDrawer({
     amountSelectOptions[0]?.value ?? "custom",
   );
   const [customAmount, setCustomAmount] = useState("");
+  const [amountDesign, setAmountDesign] =
+    useState<AmountVoucherDesign>("classic");
   const [quantity, setQuantity] = useState("1");
+  const showGoldenDesign = shopSupportsGoldenAmount(shopId);
+
+  useEffect(() => {
+    if (!showGoldenDesign && amountDesign !== "classic") {
+      setAmountDesign("classic");
+    }
+  }, [showGoldenDesign, amountDesign]);
   // Počet kusů: u částek a u zážitků kromě Chef's Table (tam je počet osob).
   const supportsQuantity =
     kind === "amount" || (kind === "experience" && !supportsSeats);
@@ -350,6 +363,8 @@ export function AdminAddVoucherDrawer({
           seats: supportsSeats ? Number(seats) : undefined,
           quantity: supportsQuantity ? Number(quantity) : undefined,
           amountCzk,
+          design:
+            kind === "amount" && showGoldenDesign ? amountDesign : undefined,
           buyerName: fullName.trim(),
           buyerEmail: email.trim(),
           buyerPhone: phone.trim(),
@@ -505,35 +520,55 @@ export function AdminAddVoucherDrawer({
             </div>
           ) : null}
           {kind === "experience" && hasExperiences ? null : (
-            <div className="admin-field">
-              <span>Částka</span>
-              <AdminSelect
-                ariaLabel="Vyberte částku"
-                value={amountValue}
-                options={
-                  !settingsHydrated
-                    ? [{ value: amountValue, label: "Načítám částky…" }]
-                    : amountSelectOptions
-                }
-                onChange={setAmountValue}
-              />
-              {amountValue === "custom" ? (
-                <div className="admin-field-control has-suffix">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={customAmount}
-                    placeholder="0"
-                    onChange={(event) => {
-                      setCustomAmount(event.target.value.replace(/\D/g, ""));
-                    }}
+            <>
+              {showGoldenDesign ? (
+                <div className="admin-field">
+                  <span>Vzhled</span>
+                  <AdminSelect
+                    ariaLabel="Vyberte vzhled poukazu"
+                    value={amountDesign}
+                    options={[
+                      { value: "classic", label: "Klasický" },
+                      { value: "golden", label: "Zlatý univerzál" },
+                    ]}
+                    onChange={(value) =>
+                      setAmountDesign(
+                        value === "golden" ? "golden" : "classic",
+                      )
+                    }
                   />
-                  <span className="admin-field-control-suffix" aria-hidden>
-                    Kč
-                  </span>
                 </div>
               ) : null}
-            </div>
+              <div className="admin-field">
+                <span>Částka</span>
+                <AdminSelect
+                  ariaLabel="Vyberte částku"
+                  value={amountValue}
+                  options={
+                    !settingsHydrated
+                      ? [{ value: amountValue, label: "Načítám částky…" }]
+                      : amountSelectOptions
+                  }
+                  onChange={setAmountValue}
+                />
+                {amountValue === "custom" ? (
+                  <div className="admin-field-control has-suffix">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={customAmount}
+                      placeholder="0"
+                      onChange={(event) => {
+                        setCustomAmount(event.target.value.replace(/\D/g, ""));
+                      }}
+                    />
+                    <span className="admin-field-control-suffix" aria-hidden>
+                      Kč
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            </>
           )}
 
           {supportsQuantity ? (

@@ -52,7 +52,7 @@ const VALUE_EDITABLE_STATUSES = new Set<AdminVoucherStatus>([
 ]);
 
 const SELECT_FIELDS =
-  "code, shop_id, product_name, item_kind, unit_price_czk, shipping_fee_share_czk, status, purchased_at, valid_until, buyer_name, buyer_email, buyer_phone, delivery_method, delivery_email, recipient_name, shipping_address, pdf_url, remaining_czk, redeemable_parts, is_gift, payment_method, payment_method_note, redeemed_note, redeemed_at, note, tracking_number, seats, remaining_seats, message";
+  "code, shop_id, product_name, item_kind, design, unit_price_czk, shipping_fee_share_czk, status, purchased_at, valid_until, buyer_name, buyer_email, buyer_phone, delivery_method, delivery_email, recipient_name, shipping_address, pdf_url, remaining_czk, redeemable_parts, is_gift, payment_method, payment_method_note, redeemed_note, redeemed_at, note, tracking_number, seats, remaining_seats, message";
 
 function todayDateOnly() {
   const now = new Date();
@@ -563,6 +563,7 @@ export async function PATCH(
           shop_id: row.shop_id,
           product_name: row.product_name,
           item_kind: row.item_kind ?? null,
+          design: (row as { design?: string | null }).design ?? null,
           unit_price_czk: row.unit_price_czk,
           buyer_name: row.buyer_name,
           recipient_name: row.recipient_name ?? null,

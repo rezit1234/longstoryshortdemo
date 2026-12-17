@@ -23,6 +23,13 @@ import {
   shopUsesHardcodedA4Pdf,
 } from "@/lib/voucher-a4-pdf";
 import {
+  amountProductName,
+  amountServiceTitle,
+  normalizeAmountDesign,
+  shopSupportsGoldenAmount,
+  type AmountVoucherDesign,
+} from "@/lib/voucher-design";
+import {
   fetchPdfTemplateBytes,
   stampVoucherPdf,
 } from "@/lib/voucher-pdf-overlay";
@@ -62,6 +69,8 @@ export type CreateManualSoldVoucherInput = {
   /** Počet kusů částkového poukazu (každý kus = vlastní kód + PDF). */
   quantity?: number;
   amountCzk?: number;
+  /** Klasický / zlatý — jen u částky. */
+  design?: AmountVoucherDesign;
   buyerName: string;
   /** Volitelný — bez e-mailu se nic neodesílá. */
   buyerEmail?: string;
@@ -336,6 +345,7 @@ export async function createManualSoldVoucher(
   let vatBreakdown: VatBreakdownPart[] | null = null;
   let seats: number | null = null;
   let quantity = 1;
+  let amountDesign: AmountVoucherDesign = "classic";
 
   if (input.kind === "experience") {
     experienceId = (input.experienceId ?? "").trim();
@@ -396,7 +406,10 @@ export async function createManualSoldVoucher(
     }
     quantity = rawQuantity;
     unitPrice = Math.round(amount);
-    productName = `Poukaz ${unitPrice.toLocaleString("cs-CZ")} Kč`;
+    amountDesign = shopSupportsGoldenAmount(input.shopId)
+      ? normalizeAmountDesign(input.design)
+      : "classic";
+    productName = amountProductName(unitPrice, amountDesign);
     vatLabel = "Cenina bez DPH";
     vatBreakdown = buildAmountVatBreakdown(unitPrice);
   }
@@ -431,10 +444,11 @@ export async function createManualSoldVoucher(
           shopId,
           code: codeNormalized,
           kind: input.kind === "experience" ? "experience" : "amount",
+          design: amountDesign,
           serviceTitle:
             input.kind === "experience"
               ? productName
-              : `${Math.round(unitPrice).toLocaleString("cs-CZ")} Kč`,
+              : amountServiceTitle(unitPrice, amountDesign),
           amountCzk: unitPrice,
           recipientName: buyerName,
           fromName: null,
@@ -501,6 +515,7 @@ export async function createManualSoldVoucher(
     code_normalized: codeNormalized,
     product_name: productName,
     item_kind: input.kind,
+    design: input.kind === "amount" ? amountDesign : "classic",
     unit_price_czk: unitPrice,
     shipping_fee_share_czk: 0,
     status: "active",
@@ -535,7 +550,7 @@ export async function createManualSoldVoucher(
     .from("sold_vouchers")
     .insert(rows)
     .select(
-      "code, shop_id, product_name, item_kind, unit_price_czk, shipping_fee_share_czk, status, purchased_at, valid_until, buyer_name, buyer_email, buyer_phone, delivery_method, delivery_email, recipient_name, shipping_address, pdf_url, remaining_czk, redeemable_parts, is_gift, payment_method, payment_method_note",
+      "code, shop_id, product_name, item_kind, design, unit_price_czk, shipping_fee_share_czk, status, purchased_at, valid_until, buyer_name, buyer_email, buyer_phone, delivery_method, delivery_email, recipient_name, shipping_address, pdf_url, remaining_czk, redeemable_parts, is_gift, payment_method, payment_method_note",
     );
 
   if (insertError || !inserted || inserted.length === 0) {

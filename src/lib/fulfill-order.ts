@@ -28,6 +28,11 @@ import {
   shopUsesHardcodedA4Pdf,
 } from "@/lib/voucher-a4-pdf";
 import {
+  amountProductName,
+  amountServiceTitle,
+  normalizeAmountDesign,
+} from "@/lib/voucher-design";
+import {
   fetchPdfTemplateBytes,
   stampVoucherPdf,
 } from "@/lib/voucher-pdf-overlay";
@@ -65,13 +70,17 @@ function seatsFromOrderItem(item: Record<string, unknown>) {
   return seats;
 }
 
+function amountDesignFromOrder(order: OrderRow) {
+  return normalizeAmountDesign(order.item.design);
+}
+
 function productNameFromOrder(order: OrderRow) {
   if (order.item_kind === "amount") {
     const amount =
       typeof order.item.amount === "number"
         ? order.item.amount
         : order.unit_price_czk;
-    return `Poukaz ${amount.toLocaleString("cs-CZ")} Kč`;
+    return amountProductName(amount, amountDesignFromOrder(order));
   }
   const title = asString(order.item.title).trim() || "Zážitek";
   const seats = seatsFromOrderItem(order.item);
@@ -366,14 +375,19 @@ export async function fulfillPaidOrder(orderId: string) {
   for (const code of codes) {
     try {
       if (useA4) {
+        const amountDesign =
+          typed.item_kind === "amount"
+            ? amountDesignFromOrder(typed)
+            : "classic";
         const bytes = await generateA4VoucherPdf({
           shopId: typed.shop_id,
           code,
           kind: typed.item_kind === "experience" ? "experience" : "amount",
+          design: amountDesign,
           serviceTitle:
             typed.item_kind === "experience"
               ? productName
-              : `${Math.round(typed.unit_price_czk).toLocaleString("cs-CZ")} Kč`,
+              : amountServiceTitle(typed.unit_price_czk, amountDesign),
           amountCzk: typed.unit_price_czk,
           recipientName,
           fromName: isGift ? buyerName : null,
@@ -435,6 +449,8 @@ export async function fulfillPaidOrder(orderId: string) {
     code_normalized: normalizeVoucherCode(code),
     product_name: productName,
     item_kind: typed.item_kind,
+    design:
+      typed.item_kind === "amount" ? amountDesignFromOrder(typed) : "classic",
     unit_price_czk: typed.unit_price_czk,
     shipping_fee_share_czk: shippingShare,
     status,
