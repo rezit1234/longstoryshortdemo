@@ -457,10 +457,7 @@ export function AdminAmountSettingsDrawer({
 
           <div className="admin-toggle-block admin-variant-active-toggle">
             <div className="admin-toggle-head">
-              <div>
-                <strong>Aktivní ve shopu</strong>
-                <p>Vypnutá varianta zůstane v adminu, ale nezobrazí se zákazníkům.</p>
-              </div>
+              <strong>Aktivní</strong>
               <button
                 type="button"
                 className={draftActive ? "admin-switch is-on" : "admin-switch"}
