@@ -341,6 +341,11 @@ export type AdminExperienceForm = {
    * Nesmí se kombinovat s Chef's Table (počet osob).
    */
   redeemablePieces: number | null;
+  /**
+   * Vlastní podmínky uplatnění na PDF.
+   * Pokud vyplněno, nahradí výchozí text obchodu.
+   */
+  customTerms: string | null;
   /** Které způsoby doručení tento produkt podporuje (průnik s nastavením obchodu). */
   deliveryMethods: DeliveryMethodsSettings;
   checkoutPreview: ExperienceGalleryImage[];
@@ -370,6 +375,7 @@ export function createEmptyExperience(): AdminExperienceForm {
     description: "",
     active: true,
     redeemablePieces: null,
+    customTerms: null,
     deliveryMethods: { ...DEFAULT_DELIVERY_METHODS },
     checkoutPreview: [],
     gallery: [],
@@ -444,6 +450,7 @@ export function createInitialVoucherSettings(
         description: experience.description,
         active: true,
         redeemablePieces: null,
+        customTerms: null,
         deliveryMethods: { ...DEFAULT_DELIVERY_METHODS },
         checkoutPreview: defaultCheckoutPreviewForExperienceId(experience.id),
         gallery: (experience.gallery ?? []).slice(0, MAX_GALLERY_IMAGES),

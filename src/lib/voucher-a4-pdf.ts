@@ -101,7 +101,23 @@ export type A4VoucherPdfInput = {
   issuedAt: Date | string;
   validUntil: Date | string;
   message?: string | null;
+  /** Vlastní podmínky uplatnění — když jsou, nahradí výchozí / zlaté. */
+  terms?: string[] | null;
 };
+
+export function defaultA4Terms(params: {
+  shopId: ShopId;
+  kind?: A4VoucherKind;
+  design?: AmountVoucherDesign;
+}): string[] {
+  if (!shopUsesHardcodedA4Pdf(params.shopId)) return [];
+  const config = SHOP_A4[params.shopId];
+  const design =
+    params.kind === "amount"
+      ? normalizeAmountDesign(params.design)
+      : "classic";
+  return design === "golden" ? config.goldenTerms : config.terms;
+}
 
 export function shopUsesHardcodedA4Pdf(shopId: ShopId | string) {
   return shopId === "lss" || shopId === "bistrocentral";
@@ -287,7 +303,16 @@ export async function generateA4VoucherPdf(
   const isGolden = design === "golden";
   const ink = isGolden ? GOLD_ACCENT : rgb(0, 0, 0);
   const ruleColor = isGolden ? GOLD_RULE_COLOR : RULE_COLOR;
-  const terms = isGolden ? config.goldenTerms : config.terms;
+  const customTerms =
+    Array.isArray(input.terms) && input.terms.length > 0
+      ? input.terms.map((part) => String(part || "").trim()).filter(Boolean)
+      : null;
+  const terms =
+    customTerms && customTerms.length > 0
+      ? customTerms
+      : isGolden
+        ? config.goldenTerms
+        : config.terms;
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);

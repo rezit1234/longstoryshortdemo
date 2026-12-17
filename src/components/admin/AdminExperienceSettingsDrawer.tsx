@@ -237,6 +237,7 @@ export function AdminExperienceSettingsDrawer({
       ...experience,
       active: experience.active !== false,
       redeemablePieces: experience.redeemablePieces ?? null,
+      customTerms: experience.customTerms ?? null,
       vat: experience.vat ?? { ...DEFAULT_EXPERIENCE_VAT },
       deliveryMethods: normalizeDeliveryMethods(
         experience.deliveryMethods,
@@ -748,6 +749,7 @@ export function AdminExperienceSettingsDrawer({
         piecesRaw != null && piecesRaw >= 2 && piecesRaw <= 50
           ? piecesRaw
           : null,
+      customTerms: draft.customTerms?.trim() ? draft.customTerms.trim() : null,
       vat: {
         ...vat,
         amountA: Math.max(0, Math.min(price, vat.amountA)),
@@ -897,6 +899,21 @@ export function AdminExperienceSettingsDrawer({
             <p className="admin-field-hint">
               Volitelné. Např. 10 u poukazu na chleby — recepce pak odečítá kusy.
               Prázdné = uplatní se najednou.
+            </p>
+          </label>
+
+          <label className="admin-field">
+            <span>Podmínky uplatnění</span>
+            <textarea
+              value={draft.customTerms ?? ""}
+              rows={5}
+              placeholder="Volitelné. Když vyplníte, nahradí výchozí podmínky na PDF."
+              onChange={(event) =>
+                updateDraft({ customTerms: event.target.value })
+              }
+            />
+            <p className="admin-field-hint">
+              Oddělujte odstavce prázdným řádkem. Prázdné = výchozí text obchodu.
             </p>
           </label>
 

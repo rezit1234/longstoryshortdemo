@@ -30,7 +30,7 @@ export async function GET(
     const { data, error } = await admin
       .from("sold_vouchers")
       .select(
-        "code, shop_id, product_name, item_kind, design, unit_price_czk, valid_until, purchased_at, buyer_name, recipient_name, message, pdf_url, is_gift",
+        "code, shop_id, product_name, item_kind, design, unit_price_czk, valid_until, purchased_at, buyer_name, recipient_name, message, pdf_url, is_gift, pdf_terms",
       )
       .eq("code_normalized", code)
       .maybeSingle();

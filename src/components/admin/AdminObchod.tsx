@@ -12,6 +12,7 @@ import {
 } from "@/data/admin-voucher-settings";
 import { formatCzk, type ExperienceGalleryImage, type VoucherPdfPlacement } from "@/data/vouchers";
 import { canEditShopSettings } from "@/lib/auth";
+import { shopSupportsGoldenAmount } from "@/lib/voucher-design";
 import { AdminAmountSettingsDrawer } from "./AdminAmountSettingsDrawer";
 import { AdminExperienceSettingsDrawer } from "./AdminExperienceSettingsDrawer";
 import {
@@ -803,6 +804,47 @@ export function AdminObchod({
             </div>
           </div>
         </div>
+
+        <div className="admin-field" style={{ marginTop: 20 }}>
+          <span className="admin-field-label">Podmínky uplatnění (klasická částka)</span>
+          <textarea
+            value={settings.amountPreviews.classicCustomTerms ?? ""}
+            rows={4}
+            placeholder="Volitelné. Když vyplníte, nahradí výchozí podmínky na PDF u klasické částky."
+            onChange={(event) =>
+              setSettings((current) => ({
+                ...current,
+                amountPreviews: {
+                  ...current.amountPreviews,
+                  classicCustomTerms: event.target.value,
+                },
+              }))
+            }
+          />
+          <p className="admin-field-hint">
+            Oddělujte odstavce prázdným řádkem. Prázdné = výchozí text obchodu.
+          </p>
+        </div>
+
+        {shopSupportsGoldenAmount(shopId) ? (
+          <div className="admin-field" style={{ marginTop: 12 }}>
+            <span className="admin-field-label">Podmínky uplatnění (Zlatý univerzál)</span>
+            <textarea
+              value={settings.amountPreviews.goldenCustomTerms ?? ""}
+              rows={4}
+              placeholder="Volitelné. Když vyplníte, nahradí výchozí zlaté podmínky na PDF."
+              onChange={(event) =>
+                setSettings((current) => ({
+                  ...current,
+                  amountPreviews: {
+                    ...current.amountPreviews,
+                    goldenCustomTerms: event.target.value,
+                  },
+                }))
+              }
+            />
+          </div>
+        ) : null}
       </section>
 
       <section className="admin-panel admin-shop-panel">

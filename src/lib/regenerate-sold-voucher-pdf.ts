@@ -12,6 +12,7 @@ import {
   amountServiceTitle,
   normalizeAmountDesign,
 } from "@/lib/voucher-design";
+import { resolveA4PdfTerms } from "@/lib/voucher-terms";
 
 export type SoldVoucherPdfSource = {
   code: string;
@@ -26,6 +27,7 @@ export type SoldVoucherPdfSource = {
   purchased_at: string | null;
   valid_until: string | null;
   is_gift: boolean | null;
+  pdf_terms?: unknown;
 };
 
 function asShopId(value: string): ShopId {
@@ -79,6 +81,13 @@ export async function regenerateSoldVoucherPdfIfSupported(
   const issuedAt = row.purchased_at ? new Date(row.purchased_at) : new Date();
   const validUntil = String(row.valid_until || "").trim() || issuedAt;
 
+  const terms = resolveA4PdfTerms({
+    shopId,
+    kind,
+    design,
+    storedTerms: row.pdf_terms,
+  });
+
   const bytes = await generateA4VoucherPdf({
     shopId,
     code,
@@ -94,6 +103,7 @@ export async function regenerateSoldVoucherPdfIfSupported(
     issuedAt,
     validUntil,
     message,
+    terms,
   });
 
   const admin = createAdminClient();

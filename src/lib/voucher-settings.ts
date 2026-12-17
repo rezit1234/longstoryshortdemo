@@ -25,6 +25,7 @@ import {
   experienceSupportsSeatQuantity,
   normalizeRedeemablePieces,
 } from "@/lib/voucher-redemption";
+import { normalizeCustomTermsText } from "@/lib/voucher-terms";
 
 export type VoucherSettingsPayload = AdminVoucherSettings;
 
@@ -145,6 +146,8 @@ function normalizeAmountPreviews(
     slotPreviews,
     customPreview: normalizeAmountPreviewImage(input.customPreview),
     goldenPreview: normalizeAmountPreviewImage(input.goldenPreview),
+    classicCustomTerms: normalizeCustomTermsText(input.classicCustomTerms),
+    goldenCustomTerms: normalizeCustomTermsText(input.goldenCustomTerms),
     slotPdfs,
     customPdf: normalizePdfPlacement(input.customPdf ?? null),
     slotActive,
@@ -223,6 +226,7 @@ function normalizeExperience(
     description: String(experience.description ?? ""),
     active: experience.active !== false,
     redeemablePieces,
+    customTerms: normalizeCustomTermsText(experience.customTerms),
     deliveryMethods: normalizeDeliveryMethods(
       experience.deliveryMethods,
       DEFAULT_DELIVERY_METHODS,

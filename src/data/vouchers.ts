@@ -26,6 +26,10 @@ export type AmountPreviewSettings = {
   customPreview: ExperienceGalleryImage | null;
   /** Univerzální náhled checkoutu pro Zlatý univerzál (všechny částky). */
   goldenPreview: ExperienceGalleryImage | null;
+  /** Vlastní podmínky na PDF u klasické částky (null = výchozí). */
+  classicCustomTerms: string | null;
+  /** Vlastní podmínky na PDF u Zlatého univerzálu (null = výchozí zlaté). */
+  goldenCustomTerms: string | null;
   slotPdfs: (VoucherPdfPlacement | null)[];
   customPdf: VoucherPdfPlacement | null;
   /** Zapnutí pevných částek ve widgetu (délka = počet slotů). */
@@ -75,6 +79,8 @@ export function createDefaultAmountPreviews(
     slotPreviews: [null, null, null, null],
     customPreview: null,
     goldenPreview: null,
+    classicCustomTerms: null,
+    goldenCustomTerms: null,
     slotPdfs: [null, null, null, null],
     customPdf: null,
     slotActive: [true, true, true, true],

@@ -42,6 +42,10 @@ import {
   formatPersonsCs,
   redeemablePartsForExperienceId,
 } from "@/lib/voucher-redemption";
+import {
+  amountCustomTermsText,
+  resolveA4PdfTerms,
+} from "@/lib/voucher-terms";
 
 type OrderRow = {
   id: string;
@@ -376,15 +380,24 @@ export async function fulfillPaidOrder(orderId: string) {
         ? experience.redeemablePieces
         : null;
 
+  const amountDesignForTerms =
+    typed.item_kind === "amount" ? amountDesignFromOrder(typed) : "classic";
+  const pdfTerms = resolveA4PdfTerms({
+    shopId: typed.shop_id,
+    kind: typed.item_kind === "experience" ? "experience" : "amount",
+    design: amountDesignForTerms,
+    customTermsText:
+      typed.item_kind === "experience"
+        ? experience?.customTerms
+        : amountCustomTermsText(settings.amountPreviews, amountDesignForTerms),
+  });
+
   const pdfUrls = new Map<string, string>();
   const pdfBytes = new Map<string, Uint8Array>();
   for (const code of codes) {
     try {
       if (useA4) {
-        const amountDesign =
-          typed.item_kind === "amount"
-            ? amountDesignFromOrder(typed)
-            : "classic";
+        const amountDesign = amountDesignForTerms;
         const bytes = await generateA4VoucherPdf({
           shopId: typed.shop_id,
           code,
@@ -400,6 +413,7 @@ export async function fulfillPaidOrder(orderId: string) {
           issuedAt: purchasedAt,
           validUntil,
           message,
+          terms: pdfTerms,
         });
         const uploaded = await uploadIssuedPdf({
           admin,
@@ -475,6 +489,7 @@ export async function fulfillPaidOrder(orderId: string) {
     is_gift: isGift,
     seats,
     remaining_seats: seats,
+    pdf_terms: useA4 ? pdfTerms : null,
   };
   });
 

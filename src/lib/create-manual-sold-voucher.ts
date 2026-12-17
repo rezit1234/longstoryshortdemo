@@ -44,6 +44,10 @@ import {
   SEAT_QUANTITY_MIN,
 } from "@/lib/voucher-redemption";
 import {
+  amountCustomTermsText,
+  resolveA4PdfTerms,
+} from "@/lib/voucher-terms";
+import {
   formatPaymentMethodLabel,
   normalizeManualPaymentMethodInput,
   type ManualPaymentMethod,
@@ -341,6 +345,7 @@ export async function createManualSoldVoucher(
   let productName = "";
   let unitPrice = 0;
   let experienceId: string | undefined;
+  let experienceCustomTerms: string | null = null;
   let vatLabel: string | null = null;
   let vatBreakdown: VatBreakdownPart[] | null = null;
   let seats: number | null = null;
@@ -355,6 +360,7 @@ export async function createManualSoldVoucher(
     if (!experience) {
       throw new Error("Vyberte platný zážitek.");
     }
+    experienceCustomTerms = experience.customTerms;
     productName = experience.title;
     unitPrice = experience.price;
     if (experienceSupportsSeatQuantity(experienceId)) {
@@ -446,11 +452,22 @@ export async function createManualSoldVoucher(
     unitPrice,
   );
 
+  const useA4 = shopUsesHardcodedA4Pdf(shopId);
+  const pdfTerms = resolveA4PdfTerms({
+    shopId,
+    kind: input.kind === "experience" ? "experience" : "amount",
+    design: amountDesign,
+    customTermsText:
+      input.kind === "experience"
+        ? experienceCustomTerms
+        : amountCustomTermsText(settings.amountPreviews, amountDesign),
+  });
+
   const makePdf = async (
     codeNormalized: string,
   ): Promise<{ url: string; bytes: Uint8Array } | null> => {
     try {
-      if (shopUsesHardcodedA4Pdf(shopId)) {
+      if (useA4) {
         const bytes = await generateA4VoucherPdf({
           shopId,
           code: codeNormalized,
@@ -466,6 +483,7 @@ export async function createManualSoldVoucher(
           issuedAt: purchasedAt,
           validUntil,
           message: null,
+          terms: pdfTerms,
         });
         return await uploadIssuedPdf({
           admin,
@@ -552,6 +570,7 @@ export async function createManualSoldVoucher(
     is_gift: false,
     seats,
     remaining_seats: seats,
+    pdf_terms: useA4 ? pdfTerms : null,
     issued_by: input.issuedBy?.trim() || null,
     payment_method: payment.paymentMethod,
     payment_method_note: payment.paymentMethodNote,
