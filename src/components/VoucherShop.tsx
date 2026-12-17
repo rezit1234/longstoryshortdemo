@@ -1449,8 +1449,13 @@ function CheckoutPanel({
   brandName: string;
   shopId: ShopId;
 }) {
+  // Zlatý univerzál je fyzický poukaz — e-mailové PDF doručení nabízet nechceme.
   const productDeliveryMethods =
-    item.kind === "experience" ? item.deliveryMethods : null;
+    item.kind === "experience"
+      ? item.deliveryMethods
+      : item.kind === "amount" && item.design === "golden"
+        ? { email: false, post: true, pickup: true }
+        : null;
   const effectiveDeliveryMethods = resolveCheckoutDeliveryMethods(
     deliveryMethods,
     productDeliveryMethods,
@@ -1485,6 +1490,7 @@ function CheckoutPanel({
     productDeliveryMethods?.email,
     productDeliveryMethods?.post,
     productDeliveryMethods?.pickup,
+    item.kind === "amount" ? item.design : null,
   ]);
 
   const unitPrice = item.kind === "amount" ? item.amount : item.price;

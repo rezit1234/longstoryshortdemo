@@ -290,7 +290,9 @@ export async function POST(request: Request) {
   const productDeliveryMethods =
     body.item.kind === "experience"
       ? (deliveryConfig.experienceDeliveryById[body.item.id] ?? null)
-      : null;
+      : body.item.kind === "amount" && body.item.design === "golden"
+        ? { email: false, post: true, pickup: true }
+        : null;
   const effectiveDeliveryMethods = resolveCheckoutDeliveryMethods(
     deliveryConfig.deliveryMethods,
     productDeliveryMethods,
@@ -299,7 +301,8 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          body.item.kind === "experience"
+          body.item.kind === "experience" ||
+          (body.item.kind === "amount" && body.item.design === "golden")
             ? "Tento způsob doručení u vybraného poukazu není dostupný."
             : "Tento způsob doručení není u obchodu dostupný.",
       },
