@@ -2537,9 +2537,20 @@ function AmountPanel({
 
   return (
     <section className="amount-panel" aria-label="Poukaz na částku">
-      <div className="amount-preview" aria-live="polite">
+      <div
+        className={
+          showDesignPicker && design === "golden"
+            ? "amount-preview is-golden"
+            : "amount-preview"
+        }
+        aria-live="polite"
+      >
         <div className="amount-preview-brand">
-          <span className="amount-preview-label">{amountLabel}</span>
+          <span className="amount-preview-label">
+            {showDesignPicker && design === "golden"
+              ? "Zlatý voucher"
+              : amountLabel}
+          </span>
         </div>
         {amountMarkSrc ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -2563,29 +2574,32 @@ function AmountPanel({
       </div>
 
       {showDesignPicker ? (
-        <div className="amount-design-picker" role="group" aria-label="Vzhled poukazu">
+        <div className="amount-design-picker">
           <p className="panel-lead">Vyberte vzhled poukazu</p>
-          <div className="amount-design-grid">
+          <div
+            className={
+              design === "golden"
+                ? "checkout-choice-tabs amount-design-tabs is-golden"
+                : "checkout-choice-tabs amount-design-tabs is-classic"
+            }
+            role="tablist"
+            aria-label="Vzhled poukazu"
+          >
+            <span className="checkout-choice-tabs-indicator" aria-hidden />
             <button
               type="button"
-              className={
-                design === "classic"
-                  ? "amount-chip amount-design-chip is-active"
-                  : "amount-chip amount-design-chip"
-              }
-              aria-pressed={design === "classic"}
+              role="tab"
+              aria-selected={design === "classic"}
+              className={design === "classic" ? "is-active" : undefined}
               onClick={() => setDesign("classic")}
             >
               Klasický
             </button>
             <button
               type="button"
-              className={
-                design === "golden"
-                  ? "amount-chip amount-design-chip is-active is-golden"
-                  : "amount-chip amount-design-chip is-golden"
-              }
-              aria-pressed={design === "golden"}
+              role="tab"
+              aria-selected={design === "golden"}
+              className={design === "golden" ? "is-active" : undefined}
               onClick={() => setDesign("golden")}
             >
               Zlatý univerzál

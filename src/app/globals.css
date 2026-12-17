@@ -358,16 +358,14 @@ button {
   margin-bottom: 0.35rem;
 }
 
-.amount-design-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.55rem;
+.amount-design-tabs.is-golden .checkout-choice-tabs-indicator {
+  transform: translateX(calc(100% + 0.4rem));
 }
 
-.amount-design-chip.is-golden.is-active {
-  border-color: #b08d3a;
-  background: color-mix(in srgb, #c4a35a 18%, white);
-  color: #6b5218;
+.amount-design-tabs button {
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  padding-inline: 0.4rem;
 }
 
 .amount-panel {
@@ -386,6 +384,20 @@ button {
   border: 1px solid var(--line);
   background: #fff;
   min-height: 13.5rem;
+  transition:
+    background 340ms cubic-bezier(0.33, 0, 0.2, 1),
+    border-color 340ms cubic-bezier(0.33, 0, 0.2, 1);
+}
+
+.amount-preview.is-golden {
+  background:
+    linear-gradient(
+      145deg,
+      #f0d78a 0%,
+      #e2b84d 42%,
+      #c9962e 100%
+    );
+  border-color: color-mix(in srgb, #b8860b 35%, var(--line));
 }
 
 .amount-preview-brand {
