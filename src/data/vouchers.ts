@@ -24,6 +24,8 @@ export type VoucherPdfPlacement = {
 export type AmountPreviewSettings = {
   slotPreviews: (ExperienceGalleryImage | null)[];
   customPreview: ExperienceGalleryImage | null;
+  /** Univerzální náhled checkoutu pro Zlatý univerzál (všechny částky). */
+  goldenPreview: ExperienceGalleryImage | null;
   slotPdfs: (VoucherPdfPlacement | null)[];
   customPdf: VoucherPdfPlacement | null;
   /** Zapnutí pevných částek ve widgetu (délka = počet slotů). */
@@ -72,6 +74,7 @@ export function createDefaultAmountPreviews(
   return {
     slotPreviews: [null, null, null, null],
     customPreview: null,
+    goldenPreview: null,
     slotPdfs: [null, null, null, null],
     customPdf: null,
     slotActive: [true, true, true, true],
@@ -83,7 +86,12 @@ export function resolveAmountCheckoutPreview(
   amount: number,
   amountVouchers: AmountVoucher[],
   previews?: AmountPreviewSettings | null,
+  design: "classic" | "golden" = "classic",
 ): ExperienceGalleryImage {
+  if (design === "golden" && previews?.goldenPreview?.src) {
+    return previews.goldenPreview;
+  }
+
   const slotIndex = amountVouchers.findIndex((voucher) => voucher.amount === amount);
   const isPreset = slotIndex >= 0;
 

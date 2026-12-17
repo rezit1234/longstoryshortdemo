@@ -1339,6 +1339,7 @@ export function VoucherShop({ shopId = "lss" }: { shopId?: ShopId } = {}) {
                         amount,
                         amountVouchers,
                         amountPreviews,
+                        design,
                       ),
                     })
                   }

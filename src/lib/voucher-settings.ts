@@ -140,6 +140,7 @@ function normalizeAmountPreviews(
   return {
     slotPreviews,
     customPreview: normalizeAmountPreviewImage(input.customPreview),
+    goldenPreview: normalizeAmountPreviewImage(input.goldenPreview),
     slotPdfs,
     customPdf: normalizePdfPlacement(input.customPdf ?? null),
     slotActive,
