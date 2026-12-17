@@ -13,6 +13,7 @@ import {
 } from "@/lib/voucher-payment-method";
 import { normalizeVoucherSettings } from "@/lib/voucher-settings";
 import {
+  formatVatBreakdownDetail,
   formatVatRateMetric,
   parseVatBreakdown,
   sumVatBreakdownParts,
@@ -21,7 +22,11 @@ import {
 } from "@/lib/voucher-vat";
 
 export type { ReportPaymentFilter, VatBreakdownPart };
-export { parseReportPaymentFilter, reportPaymentLabel };
+export {
+  formatVatBreakdownDetail,
+  parseReportPaymentFilter,
+  reportPaymentLabel,
+};
 
 export type ReportShopFilter = "all" | ShopId;
 export type ReportTaxRegime = "vouchy" | "legacy";
@@ -61,7 +66,12 @@ export type ReportAggregateRow = {
   section: string;
   metric: string;
   count: number;
+  /** Částka s DPH (brutto) — u DPH řádků součet základů daných sazbou. */
   amountCzk: number;
+  /** Základ daně (netto). Null = nelze spočítat (legacy / starý kombinovaný label). */
+  amountExVatCzk?: number | null;
+  /** Výše DPH. Null = nelze spočítat. */
+  vatAmountCzk?: number | null;
 };
 
 export type VoucherReport = {
@@ -470,7 +480,16 @@ export function aggregateVoucherReport(
   const revenueCzk = vouchers.reduce((sum, row) => sum + row.amountCzk, 0);
   const payment = parseReportPaymentFilter(query.payment);
 
-  const vouchyBuckets = new Map<string, { count: number; amountCzk: number }>();
+  const vouchyBuckets = new Map<
+    string,
+    {
+      count: number;
+      amountCzk: number;
+      amountExVatCzk: number;
+      vatAmountCzk: number;
+      incomplete: boolean;
+    }
+  >();
   let legacyCount = 0;
   let legacyAmount = 0;
 
@@ -493,9 +512,14 @@ export function aggregateVoucherReport(
         const bucket = vouchyBuckets.get(metric) ?? {
           count: 0,
           amountCzk: 0,
+          amountExVatCzk: 0,
+          vatAmountCzk: 0,
+          incomplete: false,
         };
         bucket.count += 1;
         bucket.amountCzk += part.amountWithVatCzk;
+        bucket.amountExVatCzk += part.amountExVatCzk;
+        bucket.vatAmountCzk += part.vatAmountCzk;
         vouchyBuckets.set(metric, bucket);
       }
       continue;
@@ -505,9 +529,13 @@ export function aggregateVoucherReport(
     const bucket = vouchyBuckets.get(row.vatLabel) ?? {
       count: 0,
       amountCzk: 0,
+      amountExVatCzk: 0,
+      vatAmountCzk: 0,
+      incomplete: true,
     };
     bucket.count += 1;
     bucket.amountCzk += row.amountCzk;
+    bucket.incomplete = true;
     vouchyBuckets.set(row.vatLabel, bucket);
   }
 
@@ -524,6 +552,8 @@ export function aggregateVoucherReport(
       metric: "Prodané poukazy",
       count: sold,
       amountCzk: revenueCzk,
+      amountExVatCzk: null,
+      vatAmountCzk: null,
     },
     {
       section: "Souhrn",
@@ -532,6 +562,8 @@ export function aggregateVoucherReport(
       amountCzk: vouchers
         .filter((row) => row.status === "Uplatněný")
         .reduce((sum, row) => sum + row.amountCzk, 0),
+      amountExVatCzk: null,
+      vatAmountCzk: null,
     },
     ...[...vouchyBuckets.entries()]
       .sort((a, b) => vatOrder(a[0]) - vatOrder(b[0]) || a[0].localeCompare(b[0]))
@@ -540,12 +572,16 @@ export function aggregateVoucherReport(
         metric,
         count: bucket.count,
         amountCzk: bucket.amountCzk,
+        amountExVatCzk: bucket.incomplete ? null : bucket.amountExVatCzk,
+        vatAmountCzk: bucket.incomplete ? null : bucket.vatAmountCzk,
       })),
     {
       section: "Legacy (dočerpávání)",
       metric: LEGACY_VAT_LABEL,
       count: legacyCount,
       amountCzk: legacyAmount,
+      amountExVatCzk: null,
+      vatAmountCzk: null,
     },
   ];
 

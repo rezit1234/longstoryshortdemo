@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import { REPORT_PAYMENT_FILTER_LABELS } from "@/lib/voucher-payment-method";
 import {
   computeVatBreakdownForVoucher,
+  formatVatBreakdownDetail,
   reportShopLabel,
   shopLineLabel,
   type VoucherReport,
@@ -244,6 +245,7 @@ export async function buildVoucherReportWorkbook(
     { header: "DPH (Kč)", key: "vatAmount" },
     { header: "S DPH (Kč)", key: "amountWithVat" },
     { header: "Sazba DPH", key: "vat" },
+    { header: "Rozpad DPH", key: "vatDetail" },
     { header: "Režim", key: "regime" },
     { header: "Vystavil", key: "issuedBy" },
     { header: "Uplatnil", key: "redeemedBy" },
@@ -269,6 +271,7 @@ export async function buildVoucherReportWorkbook(
       vatAmount: vat.vatAmountCzk,
       amountWithVat: vat.amountWithVatCzk,
       vat: row.vatLabel,
+      vatDetail: formatVatBreakdownDetail(vat.parts),
       regime: row.taxRegime === "legacy" ? "Legacy" : "VOUCHY",
       issuedBy: row.issuedByName ?? "",
       redeemedBy: row.redeemedByName ?? "",
@@ -288,6 +291,10 @@ export async function buildVoucherReportWorkbook(
   vouchersSheet.getColumn(7).width = 14;
   vouchersSheet.getColumn(8).width = 12;
   vouchersSheet.getColumn(9).width = 14;
+  vouchersSheet.getColumn(11).width = Math.min(
+    Math.max(vouchersSheet.getColumn(11).width ?? 28, 28),
+    48,
+  );
 
   // Součet pod filtrem, ať zůstane vidět i po filtrování řádků.
   vouchersSheet.addRow([]);
@@ -323,21 +330,33 @@ export async function buildVoucherReportWorkbook(
     { header: "Sekce", key: "section" },
     { header: "Položka", key: "metric" },
     { header: "Počet", key: "count" },
-    { header: "Částka (Kč)", key: "amount" },
+    { header: "Bez DPH (Kč)", key: "amountExVat" },
+    { header: "DPH (Kč)", key: "vatAmount" },
+    { header: "S DPH (Kč)", key: "amount" },
   ];
   styleHeaderRow(summarySheet.getRow(1));
 
   for (const row of report.aggregateRows) {
+    const isVatSection = row.section.startsWith("DPH");
     const excelRow = summarySheet.addRow({
       section: row.section,
       metric: row.metric,
       count: row.count,
+      amountExVat: isVatSection ? (row.amountExVatCzk ?? null) : null,
+      vatAmount: isVatSection ? (row.vatAmountCzk ?? null) : null,
       amount: row.amountCzk,
     });
     excelRow.getCell("count").numFmt = "#,##0";
-    excelRow.getCell("amount").numFmt = "#,##0";
     excelRow.getCell("count").alignment = { horizontal: "right" };
-    excelRow.getCell("amount").alignment = { horizontal: "right" };
+    setMoneyCell(
+      excelRow.getCell("amountExVat"),
+      isVatSection ? (row.amountExVatCzk ?? null) : null,
+    );
+    setMoneyCell(
+      excelRow.getCell("vatAmount"),
+      isVatSection ? (row.vatAmountCzk ?? null) : null,
+    );
+    setMoneyCell(excelRow.getCell("amount"), row.amountCzk);
   }
   autofitColumns(summarySheet);
   enableAutoFilter(summarySheet);
@@ -409,6 +428,31 @@ export async function buildVoucherReportWorkbook(
     money: true,
     bold: true,
   });
+
+  const vatRateRows = report.aggregateRows.filter(
+    (row) =>
+      row.section.startsWith("DPH") &&
+      row.vatAmountCzk != null &&
+      Number.isFinite(row.vatAmountCzk),
+  );
+  if (vatRateRows.length > 0) {
+    totalsSheet.addRow([]);
+    addSummaryKv(totalsSheet, "Rozpad DPH dle sazby", "", { bold: true });
+    for (const row of vatRateRows) {
+      addSummaryKv(
+        totalsSheet,
+        `DPH ${row.metric}`,
+        row.vatAmountCzk ?? 0,
+        { money: true },
+      );
+      addSummaryKv(
+        totalsSheet,
+        `  základ ${row.metric}`,
+        row.amountExVatCzk ?? 0,
+        { money: true },
+      );
+    }
+  }
 
   if (moneyTotals.incompleteVatCount > 0) {
     totalsSheet.addRow([]);

@@ -137,3 +137,21 @@ export function formatVatRateMetric(rate: number, fallbackLabel?: string) {
     : String(Math.round(rate * 100) / 100);
   return `${text} %`;
 }
+
+/** Lidský rozpad DPH po sazbách (Excel / CSV / náhled). */
+export function formatVatBreakdownDetail(
+  parts: VatBreakdownPart[] | null | undefined,
+): string {
+  if (!Array.isArray(parts) || parts.length === 0) return "";
+  if (parts.length === 1) {
+    const part = parts[0]!;
+    if (part.rate <= 0) return "bez DPH";
+    return `${formatVatRateMetric(part.rate)} → DPH ${part.vatAmountCzk} Kč`;
+  }
+  return parts
+    .map(
+      (part) =>
+        `${formatVatRateMetric(part.rate)} → DPH ${part.vatAmountCzk} Kč (základ ${part.amountExVatCzk} Kč)`,
+    )
+    .join("; ");
+}

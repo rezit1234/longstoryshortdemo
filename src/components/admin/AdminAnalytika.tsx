@@ -27,6 +27,7 @@ import {
 } from "@/lib/voucher-payment-method";
 import {
   computeVatBreakdownForVoucher,
+  formatVatBreakdownDetail,
   reportShopLabel,
   shopLineLabel,
   type ReportActivityFilter,
@@ -170,6 +171,7 @@ function downloadReportCsv(report: VoucherReport) {
     "DPH (Kč)",
     "S DPH (Kč)",
     "Sazba DPH",
+    "Rozpad DPH",
     "Režim",
     "Vystavil",
     "Uplatnil",
@@ -195,6 +197,7 @@ function downloadReportCsv(report: VoucherReport) {
         vat.vatAmountCzk == null ? "" : String(vat.vatAmountCzk),
         String(vat.amountWithVatCzk),
         row.vatLabel,
+        formatVatBreakdownDetail(vat.parts),
         row.taxRegime === "legacy" ? "Legacy" : "VOUCHY",
         row.issuedByName ?? "",
         row.redeemedByName ?? "",
@@ -582,7 +585,7 @@ function ReportResultModal({
           <div className="admin-reports-aggregate">
             <div className="admin-reports-preview-head">
               <h3>Dělení dle DPH</h3>
-              <p>Nové VOUCHY + legacy dočerpávání</p>
+              <p>Rozpad základu a výše daně po sazbách (12 %, 21 %, …)</p>
             </div>
             <div className="admin-reports-table-wrap">
               <table className="admin-reports-table">
@@ -591,18 +594,33 @@ function ReportResultModal({
                     <th>Sekce</th>
                     <th>Položka</th>
                     <th>Počet</th>
-                    <th>Částka</th>
+                    <th>Bez DPH</th>
+                    <th>DPH</th>
+                    <th>S DPH</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {dphRows.map((row) => (
-                    <tr key={`${row.section}-${row.metric}`}>
-                      <td>{row.section}</td>
-                      <td>{row.metric}</td>
-                      <td>{row.count}</td>
-                      <td>{formatCzk(row.amountCzk)}</td>
-                    </tr>
-                  ))}
+                  {dphRows.map((row) => {
+                    const isVatSection = row.section.startsWith("DPH");
+                    return (
+                      <tr key={`${row.section}-${row.metric}`}>
+                        <td>{row.section}</td>
+                        <td>{row.metric}</td>
+                        <td>{row.count}</td>
+                        <td>
+                          {isVatSection && row.amountExVatCzk != null
+                            ? formatCzk(row.amountExVatCzk)
+                            : "—"}
+                        </td>
+                        <td>
+                          {isVatSection && row.vatAmountCzk != null
+                            ? formatCzk(row.vatAmountCzk)
+                            : "—"}
+                        </td>
+                        <td>{formatCzk(row.amountCzk)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -653,6 +671,7 @@ function ReportResultModal({
                     <th>Kód</th>
                     <th>Varianta</th>
                     <th>Sazba</th>
+                    <th>Rozpad DPH</th>
                     <th>Stav</th>
                     <th>Vystavil</th>
                     <th>Uplatnil</th>
@@ -668,11 +687,13 @@ function ReportResultModal({
                       row.vatLabel,
                       row.vatBreakdown,
                     );
+                    const detail = formatVatBreakdownDetail(vat.parts);
                     return (
                       <tr key={`${row.code}-${row.soldAt}-${row.variantId}`}>
                         <td>{row.code}</td>
                         <td>{row.variantName}</td>
                         <td>{row.vatLabel}</td>
+                        <td>{detail || "—"}</td>
                         <td>{row.status}</td>
                         <td>{row.issuedByName || "—"}</td>
                         <td>{row.redeemedByName || "—"}</td>
