@@ -450,6 +450,9 @@ function AdminVoucherDrawerPanel({
         voucher.remainingCzk != null &&
         voucher.unitPriceCzk != null &&
         voucher.remainingCzk < voucher.unitPriceCzk) ||
+      (voucher.seats != null &&
+        voucher.remainingSeats != null &&
+        voucher.remainingSeats < voucher.seats) ||
       (voucher.redeemableParts ?? []).some((part) => part.redeemed));
 
   const requestClose = useCallback(() => {
@@ -1493,8 +1496,12 @@ function AdminVoucherDrawerPanel({
             title="Částečné uplatnění"
             description={
               <>
-                Poukaz <strong>{voucher.code}</strong>. Zadejte částku nebo
-                část, která se má odečíst.
+                Poukaz <strong>{voucher.code}</strong>.{" "}
+                {canPartialSeats && voucher.quantityUnit === "piece"
+                  ? "Zadejte počet kusů, které se mají odečíst."
+                  : canPartialSeats
+                    ? "Zadejte počet osob, které se mají odečíst."
+                    : "Zadejte částku nebo část, která se má odečíst."}
               </>
             }
             confirmLabel="Potvrdit odečet"
@@ -1525,7 +1532,11 @@ function AdminVoucherDrawerPanel({
             ) : null}
             {canPartialSeats ? (
               <label>
-                <span>Počet osob k uplatnění (max. {remainingSeats})</span>
+                <span>
+                  {voucher.quantityUnit === "piece"
+                    ? `Počet kusů k uplatnění (max. ${remainingSeats})`
+                    : `Počet osob k uplatnění (max. ${remainingSeats})`}
+                </span>
                 <input
                   type="number"
                   inputMode="numeric"

@@ -6,6 +6,9 @@ export type RedeemablePart = {
 
 export type VoucherRedemptionKind = "full" | "amount" | "part" | "seats";
 
+/** Jednotka u seats/remaining_seats: osoby (Chef's Table) vs. kusy (např. chleby). */
+export type QuantityUnit = "person" | "piece";
+
 export type VoucherRedemptionStateBefore = {
   status: string;
   remaining_czk: number | null;
@@ -24,15 +27,65 @@ export function experienceSupportsSeatQuantity(experienceId: string) {
 export const SEAT_QUANTITY_MIN = 1;
 export const SEAT_QUANTITY_MAX = 8;
 
+/** Kusové uplatnění u zážitku (např. poukaz na 10 chlebů). */
+export const REDEEMABLE_PIECES_MIN = 2;
+export const REDEEMABLE_PIECES_MAX = 50;
+
 /** Počet kusů jednoho částkového poukazu při ručním vystavení (každý kus = vlastní kód). */
 export const MANUAL_VOUCHER_QUANTITY_MIN = 1;
 export const MANUAL_VOUCHER_QUANTITY_MAX = 20;
+
+export function normalizeRedeemablePieces(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const n = Math.round(Number(value));
+  if (
+    !Number.isInteger(n) ||
+    n < REDEEMABLE_PIECES_MIN ||
+    n > REDEEMABLE_PIECES_MAX
+  ) {
+    return null;
+  }
+  return n;
+}
 
 export function formatPersonsCs(count: number, accusative = false) {
   const n = Math.max(0, Math.round(count));
   if (n === 1) return accusative ? "1 osobu" : "1 osoba";
   if (n >= 2 && n <= 4) return `${n} osoby`;
   return `${n} osob`;
+}
+
+export function formatPiecesCs(count: number) {
+  const n = Math.max(0, Math.round(count));
+  if (n === 1) return "1 kus";
+  if (n >= 2 && n <= 4) return `${n} kusy`;
+  return `${n} kusů`;
+}
+
+/**
+ * U prodaného poukazu: seats = osoby (Chef's Table) nebo kusy (chleby apod.).
+ * Chef's Table detekujeme z názvu; ostatní seats bereme jako kusy.
+ */
+export function quantityUnitFromSoldProduct(
+  productName: string,
+  seats: number | null | undefined,
+): QuantityUnit | null {
+  if (seats == null || !Number.isInteger(seats) || seats < 1) return null;
+  const name = productName.trim().toLowerCase();
+  if (name.includes("chef") || /pro\s+\d+\s+osob/.test(name)) {
+    return "person";
+  }
+  return "piece";
+}
+
+export function quantityUnitLabel(
+  unit: QuantityUnit,
+  options?: { plural?: boolean },
+) {
+  if (unit === "person") {
+    return options?.plural ? "osoby" : "osob";
+  }
+  return options?.plural ? "kusy" : "kusů";
 }
 
 const ROOM_MARKERS = ["the-arc", "the-nook", "the-big-one", "the-flat"] as const;

@@ -20,6 +20,7 @@ import {
   formatValidUntilLabel,
   markPartRedeemed,
   parseRedeemableParts,
+  quantityUnitFromSoldProduct,
   type RedeemablePart,
   type VoucherRedemptionStateBefore,
 } from "@/lib/voucher-redemption";
@@ -363,18 +364,38 @@ export async function redeemSoldVoucher(params: {
 
   if (params.action === "seats") {
     const remaining = remainingSeatsOf(row);
+    const seatsTotal = Number(row.seats);
+    const quantityUnit = quantityUnitFromSoldProduct(
+      row.product_name,
+      Number.isInteger(seatsTotal) && seatsTotal >= 1 ? seatsTotal : null,
+    );
+    const isPieces = quantityUnit === "piece";
     if (remaining == null) {
-      throw new Error("Tento poukaz se neuplatňuje po osobách.");
+      throw new Error(
+        isPieces
+          ? "Tento poukaz se neuplatňuje po kusech."
+          : "Tento poukaz se neuplatňuje po osobách.",
+      );
     }
     if (remaining <= 0) {
-      throw new Error("Na poukazu už nezůstaly žádné osoby.");
+      throw new Error(
+        isPieces
+          ? "Na poukazu už nezůstaly žádné kusy."
+          : "Na poukazu už nezůstaly žádné osoby.",
+      );
     }
     const seatsCount = Math.round(Number(params.seatsCount));
     if (!Number.isInteger(seatsCount) || seatsCount < 1) {
-      throw new Error("Zadejte kladný počet osob.");
+      throw new Error(
+        isPieces
+          ? "Zadejte kladný počet kusů."
+          : "Zadejte kladný počet osob.",
+      );
     }
     if (seatsCount > remaining) {
-      throw new Error(`Nelze uplatnit víc než zbývá (${remaining}).`);
+      throw new Error(
+        `Nelze uplatnit víc než zbývá (${remaining} ${isPieces ? "kusů" : "osob"}).`,
+      );
     }
     const nextRemaining = remaining - seatsCount;
     const fully = nextRemaining === 0;

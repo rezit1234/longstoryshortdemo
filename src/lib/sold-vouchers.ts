@@ -14,7 +14,11 @@ import {
   type ManualPaymentMethod,
 } from "@/lib/voucher-payment-method";
 import { normalizeAmountDesign } from "@/lib/voucher-design";
-import { parseRedeemableParts } from "@/lib/voucher-redemption";
+import {
+  formatPiecesCs,
+  parseRedeemableParts,
+  quantityUnitFromSoldProduct,
+} from "@/lib/voucher-redemption";
 
 export type SoldVoucherRow = {
   code: string;
@@ -116,6 +120,20 @@ function formatValueLabel(row: SoldVoucherRow) {
       return `${formatCzk(remaining)} / ${formatCzk(unit)}`;
     }
   }
+  const seats = asPositiveInt(row.seats);
+  const remainingSeats =
+    seats == null ? null : (asNonNegInt(row.remaining_seats) ?? seats);
+  const quantityUnit = quantityUnitFromSoldProduct(row.product_name, seats);
+  if (
+    quantityUnit === "piece" &&
+    seats != null &&
+    remainingSeats != null
+  ) {
+    if (remainingSeats !== seats) {
+      return `${remainingSeats} / ${seats} ks · ${formatCzk(unit)}`;
+    }
+    return `${formatPiecesCs(seats)} · ${formatCzk(unit)}`;
+  }
   return formatCzk(unit);
 }
 
@@ -178,6 +196,10 @@ export function mapSoldVoucherRow(row: SoldVoucherRow): AdminSoldVoucher {
       if (seats == null) return null;
       return asNonNegInt(row.remaining_seats) ?? seats;
     })(),
+    quantityUnit: quantityUnitFromSoldProduct(
+      row.product_name,
+      asPositiveInt(row.seats),
+    ),
     redeemableParts: parts,
     isGift: Boolean(row.is_gift),
     deliveryEmail:

@@ -360,6 +360,10 @@ export async function fulfillPaidOrder(orderId: string) {
   const experienceId =
     typed.item_kind === "experience" ? asString(typed.item.id).trim() : "";
   const isGift = asString(typed.buyer.recipient) === "other";
+  const experience =
+    typed.item_kind === "experience"
+      ? settings.experiences.find((item) => item.id === experienceId)
+      : undefined;
   const redeemableParts =
     typed.item_kind === "experience"
       ? redeemablePartsForExperienceId(experienceId)
@@ -368,7 +372,9 @@ export async function fulfillPaidOrder(orderId: string) {
     typed.item_kind === "experience" &&
     experienceSupportsSeatQuantity(experienceId)
       ? seatsFromOrderItem(typed.item)
-      : null;
+      : typed.item_kind === "experience" && experience?.redeemablePieces
+        ? experience.redeemablePieces
+        : null;
 
   const pdfUrls = new Map<string, string>();
   const pdfBytes = new Map<string, Uint8Array>();
@@ -428,18 +434,13 @@ export async function fulfillPaidOrder(orderId: string) {
       typed.item_kind === "amount"
         ? buildAmountVatBreakdown(typed.unit_price_czk)
         : null;
-    if (typed.item_kind === "experience") {
-      const experience = settings.experiences.find(
-        (item) => item.id === experienceId,
+    if (typed.item_kind === "experience" && experience) {
+      vatLabel = formatExperienceVatLabel(experience.vat, experience.price);
+      vatBreakdown = buildVatBreakdownFromSettings(
+        experience.vat,
+        typed.unit_price_czk,
+        { catalogPrice: experience.price },
       );
-      if (experience) {
-        vatLabel = formatExperienceVatLabel(experience.vat, experience.price);
-        vatBreakdown = buildVatBreakdownFromSettings(
-          experience.vat,
-          typed.unit_price_czk,
-          { catalogPrice: experience.price },
-        );
-      }
     }
 
     return {

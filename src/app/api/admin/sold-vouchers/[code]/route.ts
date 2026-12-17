@@ -19,6 +19,7 @@ import {
   type SoldVoucherRow,
 } from "@/lib/sold-vouchers";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { normalizeVoucherSettings } from "@/lib/voucher-settings";
 import {
   experienceSupportsSeatQuantity,
   redeemablePartsForExperienceId,
@@ -353,7 +354,7 @@ export async function PATCH(
     const { data: current, error: currentError } = await admin
       .from("sold_vouchers")
       .select(
-        "status, valid_until, item_kind, unit_price_czk, remaining_czk, seats, remaining_seats, redeemable_parts, delivery_method, delivery_email, buyer_email, is_gift",
+        "shop_id, status, valid_until, item_kind, unit_price_czk, remaining_czk, seats, remaining_seats, redeemable_parts, delivery_method, delivery_email, buyer_email, is_gift",
       )
       .eq("code_normalized", code)
       .maybeSingle();
@@ -499,11 +500,36 @@ export async function PATCH(
           patch.remaining_seats = SEAT_QUANTITY_MIN;
           patch.redeemable_parts = null;
         } else {
-          patch.seats = null;
-          patch.remaining_seats = null;
-          patch.redeemable_parts = experienceId
-            ? redeemablePartsForExperienceId(experienceId)
-            : null;
+          let redeemablePieces: number | null = null;
+          if (experienceId) {
+            const { data: settingsRow } = await admin
+              .from("voucher_settings")
+              .select("experiences")
+              .eq("shop_id", current.shop_id)
+              .maybeSingle();
+            const settings = normalizeVoucherSettings(
+              {
+                experiences: Array.isArray(settingsRow?.experiences)
+                  ? settingsRow.experiences
+                  : undefined,
+              },
+              String(current.shop_id),
+            );
+            redeemablePieces =
+              settings.experiences.find((item) => item.id === experienceId)
+                ?.redeemablePieces ?? null;
+          }
+          if (redeemablePieces) {
+            patch.seats = redeemablePieces;
+            patch.remaining_seats = redeemablePieces;
+            patch.redeemable_parts = null;
+          } else {
+            patch.seats = null;
+            patch.remaining_seats = null;
+            patch.redeemable_parts = experienceId
+              ? redeemablePartsForExperienceId(experienceId)
+              : null;
+          }
         }
       }
     }

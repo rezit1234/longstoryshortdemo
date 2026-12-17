@@ -236,6 +236,7 @@ export function AdminExperienceSettingsDrawer({
     setDraft({
       ...experience,
       active: experience.active !== false,
+      redeemablePieces: experience.redeemablePieces ?? null,
       vat: experience.vat ?? { ...DEFAULT_EXPERIENCE_VAT },
       deliveryMethods: normalizeDeliveryMethods(
         experience.deliveryMethods,
@@ -735,10 +736,18 @@ export function AdminExperienceSettingsDrawer({
   function handleSave() {
     const vat = draft.vat ?? DEFAULT_EXPERIENCE_VAT;
     const price = Math.max(0, draft.price);
+    const piecesRaw =
+      draft.redeemablePieces == null || draft.redeemablePieces === 0
+        ? null
+        : Math.round(Number(draft.redeemablePieces));
     onSave({
       ...draft,
       title: draft.title.trim() || "Nová varianta",
       price,
+      redeemablePieces:
+        piecesRaw != null && piecesRaw >= 2 && piecesRaw <= 50
+          ? piecesRaw
+          : null,
       vat: {
         ...vat,
         amountA: Math.max(0, Math.min(price, vat.amountA)),
@@ -859,6 +868,36 @@ export function AdminExperienceSettingsDrawer({
                 Kč
               </span>
             </div>
+          </label>
+
+          <label className="admin-field">
+            <span>Kusové uplatnění</span>
+            <div className="admin-field-control has-suffix">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={
+                  draft.redeemablePieces != null
+                    ? String(draft.redeemablePieces)
+                    : ""
+                }
+                placeholder="např. 10"
+                onChange={(event) => {
+                  const digits = event.target.value.replace(/\D/g, "");
+                  updateDraft({
+                    redeemablePieces:
+                      digits === "" ? null : Number(digits),
+                  });
+                }}
+              />
+              <span className="admin-field-control-suffix" aria-hidden>
+                ks
+              </span>
+            </div>
+            <p className="admin-field-hint">
+              Volitelné. Např. 10 u poukazu na chleby — recepce pak odečítá kusy.
+              Prázdné = uplatní se najednou.
+            </p>
           </label>
 
           <div className="admin-field admin-vat-field">

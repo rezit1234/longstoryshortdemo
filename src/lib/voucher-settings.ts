@@ -21,6 +21,10 @@ import {
   type ExperienceVoucher,
   type VoucherPdfPlacement,
 } from "@/data/vouchers";
+import {
+  experienceSupportsSeatQuantity,
+  normalizeRedeemablePieces,
+} from "@/lib/voucher-redemption";
 
 export type VoucherSettingsPayload = AdminVoucherSettings;
 
@@ -205,6 +209,10 @@ function normalizeExperience(
     ? Math.max(0, Number(experience.price))
     : 0;
 
+  const redeemablePieces = experienceSupportsSeatQuantity(id)
+    ? null
+    : normalizeRedeemablePieces(experience.redeemablePieces);
+
   return {
     id,
     title: String(experience.title ?? ""),
@@ -214,6 +222,7 @@ function normalizeExperience(
     vat: normalizeExperienceVat(experience.vat, price),
     description: String(experience.description ?? ""),
     active: experience.active !== false,
+    redeemablePieces,
     deliveryMethods: normalizeDeliveryMethods(
       experience.deliveryMethods,
       DEFAULT_DELIVERY_METHODS,

@@ -372,8 +372,19 @@ export async function createManualSoldVoucher(
       if (count > 1) {
         productName = `${experience.title} pro ${formatPersonsCs(count)}`;
       }
-    }
-    if (!experienceSupportsSeatQuantity(experienceId)) {
+    } else if (experience.redeemablePieces) {
+      // Kusové uplatnění na jednom poukazu (např. 10 chlebů).
+      seats = experience.redeemablePieces;
+      const rawQuantity = Math.round(Number(input.quantity ?? 1));
+      if (
+        !Number.isInteger(rawQuantity) ||
+        rawQuantity < MANUAL_VOUCHER_QUANTITY_MIN ||
+        rawQuantity > MANUAL_VOUCHER_QUANTITY_MAX
+      ) {
+        throw new Error("Neplatný počet poukazů.");
+      }
+      quantity = rawQuantity;
+    } else {
       // Ostatní zážitky: počet kusů = počet samostatných poukazů (kódů).
       const rawQuantity = Math.round(Number(input.quantity ?? 1));
       if (

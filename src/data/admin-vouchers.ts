@@ -53,10 +53,12 @@ export type AdminSoldVoucher = {
   design?: "classic" | "golden" | null;
   unitPriceCzk?: number;
   remainingCzk?: number | null;
-  /** Celkový počet osob (Chef's Table). */
+  /** Celkový počet jednotek (osoby u Chef's Table / kusy u chlebů). */
   seats?: number | null;
-  /** Zbývající počet osob k uplatnění. */
+  /** Zbývající počet jednotek k uplatnění. */
   remainingSeats?: number | null;
+  /** Jak interpretovat seats: osoby vs. kusy. */
+  quantityUnit?: "person" | "piece" | null;
   redeemableParts?: AdminRedeemablePart[] | null;
   isGift?: boolean;
   deliveryEmail?: string | null;
