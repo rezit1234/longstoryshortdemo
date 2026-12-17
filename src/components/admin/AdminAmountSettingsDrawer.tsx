@@ -142,6 +142,7 @@ export function AdminAmountSettingsDrawer({
   amount,
   preview,
   pdf,
+  active = true,
   onClose,
   onSave,
 }: {
@@ -151,11 +152,13 @@ export function AdminAmountSettingsDrawer({
   amount: number | null;
   preview: ExperienceGalleryImage | null;
   pdf: VoucherPdfPlacement | null;
+  active?: boolean;
   onClose: () => void;
   onSave: (data: {
     amount: number | null;
     preview: ExperienceGalleryImage | null;
     pdf: VoucherPdfPlacement | null;
+    active: boolean;
   }) => void;
 }) {
   const usesHardcodedA4 =
@@ -164,6 +167,7 @@ export function AdminAmountSettingsDrawer({
   const [draftAmount, setDraftAmount] = useState(
     amount === null ? "" : String(amount),
   );
+  const [draftActive, setDraftActive] = useState(active !== false);
   const [draftPreview, setDraftPreview] = useState(preview);
   const [draftPdf, setDraftPdf] = useState(() => normalizeIncomingPdf(pdf));
   const [uploadingPreview, setUploadingPreview] = useState(false);
@@ -208,6 +212,7 @@ export function AdminAmountSettingsDrawer({
 
   useEffect(() => {
     setDraftAmount(amount === null ? "" : String(amount));
+    setDraftActive(active !== false);
     setDraftPreview(preview);
     setDraftPdf(normalizeIncomingPdf(pdf));
     setPreviewError(null);
@@ -218,7 +223,7 @@ export function AdminAmountSettingsDrawer({
     setA4PreviewOpen(false);
     setCodeEditorOpen(false);
     setQrEditorOpen(false);
-  }, [slotKey, amount, preview, pdf]);
+  }, [slotKey, amount, preview, pdf, active]);
 
   const requestClose = useCallback(() => {
     setIsClosing(true);
@@ -405,6 +410,7 @@ export function AdminAmountSettingsDrawer({
       amount: isCustom ? null : parsedDraftAmount,
       preview: draftPreview,
       pdf: hasPdf ? draftPdf : null,
+      active: draftActive,
     });
     requestClose();
   }
@@ -447,6 +453,24 @@ export function AdminAmountSettingsDrawer({
                   ? "Částka není vyplněná"
                   : formatCzk(parsedDraftAmount)}
             </p>
+          </div>
+
+          <div className="admin-toggle-block admin-variant-active-toggle">
+            <div className="admin-toggle-head">
+              <div>
+                <strong>Aktivní ve shopu</strong>
+                <p>Vypnutá varianta zůstane v adminu, ale nezobrazí se zákazníkům.</p>
+              </div>
+              <button
+                type="button"
+                className={draftActive ? "admin-switch is-on" : "admin-switch"}
+                aria-pressed={draftActive}
+                aria-label={`Varianta: ${draftActive ? "aktivní" : "neaktivní"}`}
+                onClick={() => setDraftActive((current) => !current)}
+              >
+                <span aria-hidden />
+              </button>
+            </div>
           </div>
 
           {!isCustom ? (

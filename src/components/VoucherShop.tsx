@@ -33,6 +33,7 @@ import {
 } from "@/lib/checkout";
 import { trackMetaEvent } from "@/lib/meta-pixel";
 import {
+  isAmountCustomActive,
   settingsToAmountVouchers,
   settingsToExperienceVouchers,
 } from "@/lib/voucher-settings";
@@ -1120,6 +1121,7 @@ export function VoucherShop({ shopId = "lss" }: { shopId?: ShopId } = {}) {
   const [amountPreviews, setAmountPreviews] = useState<AmountPreviewSettings | null>(
     null,
   );
+  const [amountCustomActive, setAmountCustomActive] = useState(true);
   const [deliveryFees, setDeliveryFees] = useState<DeliveryFees>(DEFAULT_DELIVERY_FEES);
   const [deliveryMethods, setDeliveryMethods] = useState<DeliveryMethodsSettings>(
     DEFAULT_DELIVERY_METHODS,
@@ -1135,7 +1137,7 @@ export function VoucherShop({ shopId = "lss" }: { shopId?: ShopId } = {}) {
   const shopRef = useRef<HTMLDivElement>(null);
 
   const hasExperiences = experienceVouchers.length > 0;
-  const hasAmounts = amountVouchers.length > 0;
+  const hasAmounts = amountVouchers.length > 0 || amountCustomActive;
   const showTypeTabs = hasExperiences && hasAmounts;
   const activeTab: ShopTab = showTypeTabs
     ? tab
@@ -1158,8 +1160,10 @@ export function VoucherShop({ shopId = "lss" }: { shopId?: ShopId } = {}) {
 
         const nextAmounts = settingsToAmountVouchers(data.settings);
         const nextExperiences = settingsToExperienceVouchers(data.settings);
+        const nextCustomActive = isAmountCustomActive(data.settings);
         setAmountVouchers(nextAmounts);
         setAmountPreviews(data.settings.amountPreviews);
+        setAmountCustomActive(nextCustomActive);
         setDeliveryFees({
           pickupFee: data.settings.pickupFee,
           postShippingFee: data.settings.postShippingFee,
@@ -1318,6 +1322,7 @@ export function VoucherShop({ shopId = "lss" }: { shopId?: ShopId } = {}) {
                   amountLabel={brand.amountLabel}
                   amountMarkSrc={brand.amountMarkSrc}
                   amountMarkCompact={brand.amountMarkCompact}
+                  showCustom={amountCustomActive}
                   onSelect={setSelectedAmount}
                   onBuy={(amount) =>
                     setCheckoutItem({
@@ -1946,6 +1951,9 @@ function CheckoutPanel({
                 }
               />
             </label>
+            <p className="checkout-email-hint">
+              Prosím zkontrolujte i hromadnou poštu a spam.
+            </p>
 
             {form.recipient === "other" ? (
               <label className="checkout-field">
@@ -2408,6 +2416,7 @@ function AmountPanel({
   amountLabel,
   amountMarkSrc,
   amountMarkCompact,
+  showCustom = true,
   onSelect,
   onBuy,
 }: {
@@ -2416,15 +2425,29 @@ function AmountPanel({
   amountLabel: string;
   amountMarkSrc?: string;
   amountMarkCompact?: boolean;
+  showCustom?: boolean;
   onSelect: (amount: number) => void;
   onBuy: (amount: number) => void;
 }) {
-  const [isCustom, setIsCustom] = useState(false);
+  const [isCustom, setIsCustom] = useState(
+    () => showCustom && vouchers.length === 0,
+  );
   const [customInput, setCustomInput] = useState("");
   const chipScrollerRef = useRef<HTMLDivElement>(null);
   const chipTrackRef = useRef<HTMLDivElement>(null);
   const chipThumbRef = useRef<HTMLSpanElement>(null);
   const chipScrollRaf = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!showCustom && isCustom) {
+      setIsCustom(false);
+      if (vouchers[0]) onSelect(vouchers[0].amount);
+      return;
+    }
+    if (showCustom && vouchers.length === 0 && !isCustom) {
+      setIsCustom(true);
+    }
+  }, [showCustom, vouchers, isCustom, onSelect]);
 
   const minAmount = vouchers[0]?.amount ?? 1000;
   const customAmount = Number(customInput.replace(/\s/g, ""));
@@ -2546,14 +2569,16 @@ function AmountPanel({
             </button>
           );
         })}
-        <button
-          type="button"
-          className={isCustom ? "amount-chip is-active" : "amount-chip"}
-          aria-pressed={isCustom}
-          onClick={() => setIsCustom(true)}
-        >
-          Vlastní
-        </button>
+        {showCustom ? (
+          <button
+            type="button"
+            className={isCustom ? "amount-chip is-active" : "amount-chip"}
+            aria-pressed={isCustom}
+            onClick={() => setIsCustom(true)}
+          >
+            Vlastní
+          </button>
+        ) : null}
           </div>
         </div>
         <div

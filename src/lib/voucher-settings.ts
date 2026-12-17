@@ -132,11 +132,19 @@ function normalizeAmountPreviews(
     return normalizePdfPlacement(input.slotPdfs?.[index] ?? null);
   });
 
+  const slotActive = Array.from({ length: MAX_AMOUNT_SLOTS }, (_, index) => {
+    const value = input.slotActive?.[index];
+    return typeof value === "boolean" ? value : true;
+  });
+
   return {
     slotPreviews,
     customPreview: normalizeAmountPreviewImage(input.customPreview),
     slotPdfs,
     customPdf: normalizePdfPlacement(input.customPdf ?? null),
+    slotActive,
+    customActive:
+      typeof input.customActive === "boolean" ? input.customActive : true,
   };
 }
 
@@ -204,6 +212,7 @@ function normalizeExperience(
     price,
     vat: normalizeExperienceVat(experience.vat, price),
     description: String(experience.description ?? ""),
+    active: experience.active !== false,
     deliveryMethods: normalizeDeliveryMethods(
       experience.deliveryMethods,
       DEFAULT_DELIVERY_METHODS,
@@ -262,34 +271,75 @@ function normalizeCodePosition(
 
 export function settingsToAmountVouchers(
   settings: AdminVoucherSettings,
+  options?: { includeInactive?: boolean },
 ): AmountVoucher[] {
+  const includeInactive = options?.includeInactive === true;
   return settings.amountSlots
-    .map((amount, index) =>
-      amount === null || amount === undefined
-        ? null
-        : {
-            id: `amount-${amount}-${index}`,
-            amount,
-          },
-    )
+    .map((amount, index) => {
+      if (amount === null || amount === undefined) return null;
+      if (!includeInactive && settings.amountPreviews.slotActive[index] === false) {
+        return null;
+      }
+      return {
+        id: `amount-${amount}-${index}`,
+        amount,
+      };
+    })
     .filter((item): item is AmountVoucher => item !== null);
+}
+
+export function isAmountCustomActive(settings: AdminVoucherSettings) {
+  return settings.amountPreviews.customActive !== false;
 }
 
 export function settingsToExperienceVouchers(
   settings: AdminVoucherSettings,
+  options?: { includeInactive?: boolean },
 ): ExperienceVoucher[] {
-  return settings.experiences.map((experience) => ({
-    id: experience.id,
-    title: experience.title,
-    subtitle: experience.subtitle || undefined,
-    price: experience.price,
-    description: experience.description,
-    suitableFor: experience.suitableFor,
-    deliveryMethods: experience.deliveryMethods,
-    infoLinks: experience.infoLinks.filter(
-      (link) => link.label.trim() || link.href.trim(),
-    ),
-    gallery: experience.gallery,
-    checkoutPreview: experience.checkoutPreview,
-  }));
+  const includeInactive = options?.includeInactive === true;
+  return settings.experiences
+    .filter((experience) => includeInactive || experience.active !== false)
+    .map((experience) => ({
+      id: experience.id,
+      title: experience.title,
+      subtitle: experience.subtitle || undefined,
+      price: experience.price,
+      description: experience.description,
+      suitableFor: experience.suitableFor,
+      deliveryMethods: experience.deliveryMethods,
+      infoLinks: experience.infoLinks.filter(
+        (link) => link.label.trim() || link.href.trim(),
+      ),
+      gallery: experience.gallery,
+      checkoutPreview: experience.checkoutPreview,
+    }));
+}
+
+/** Ověří, že částka jde koupit ve veřejném shopu (aktivní slot nebo vlastní). */
+export function isPurchasableAmount(
+  settings: AdminVoucherSettings,
+  amount: number,
+): boolean {
+  const slotIndex = settings.amountSlots.findIndex(
+    (slot) => slot !== null && slot === amount,
+  );
+  if (
+    slotIndex >= 0 &&
+    settings.amountPreviews.slotActive[slotIndex] !== false
+  ) {
+    return true;
+  }
+  // Vlastní částka může zahrnout i hodnoty vypnutých slotů.
+  return isAmountCustomActive(settings);
+}
+
+/** Ověří, že zážitková varianta je aktivní ve veřejném shopu. */
+export function isPurchasableExperience(
+  settings: AdminVoucherSettings,
+  experienceId: string,
+): boolean {
+  const experience = settings.experiences.find(
+    (item) => item.id === experienceId,
+  );
+  return Boolean(experience && experience.active !== false);
 }

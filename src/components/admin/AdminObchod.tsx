@@ -426,26 +426,6 @@ export function AdminObchod({
     navigateAway(href);
   }
 
-  function updateAmountCustomPreview(preview: ExperienceGalleryImage | null) {
-    setSettings((current) => ({
-      ...current,
-      amountPreviews: {
-        ...current.amountPreviews,
-        customPreview: preview,
-      },
-    }));
-  }
-
-  function updateAmountCustomPdf(pdf: VoucherPdfPlacement | null) {
-    setSettings((current) => ({
-      ...current,
-      amountPreviews: {
-        ...current.amountPreviews,
-        customPdf: pdf,
-      },
-    }));
-  }
-
   async function saveExperience(updated: AdminExperienceForm) {
     const snapshot: AdminVoucherSettings = {
       ...settingsRef.current,
@@ -646,12 +626,15 @@ export function AdminObchod({
           hidden={!hydrated}
           aria-hidden={!hydrated}
         >
-          {settings.experiences.map((experience, index) => (
+          {settings.experiences.map((experience, index) => {
+            const isVariantActive = experience.active !== false;
+            return (
             <div
               key={experience.id}
               className={[
                 "admin-experience-row",
                 activeExperienceId === experience.id ? "is-active" : "",
+                !isVariantActive ? "is-inactive" : "",
                 draggingIndex === index ? "is-dragging" : "",
                 dragOverIndex === index && draggingIndex !== null ? "is-drop-target" : "",
               ]
@@ -690,10 +673,20 @@ export function AdminObchod({
                     {experience.suitableFor || "-"}
                   </span>
                 </div>
+                <span
+                  className={
+                    isVariantActive
+                      ? "admin-status is-active"
+                      : "admin-status is-inactive"
+                  }
+                >
+                  {isVariantActive ? "Aktivní" : "Neaktivní"}
+                </span>
                 <MaskIcon src="/icons/Edit.svg" />
               </button>
             </div>
-          ))}
+            );
+          })}
 
           <button
             type="button"
@@ -722,9 +715,31 @@ export function AdminObchod({
           hidden={!hydrated}
           aria-hidden={!hydrated}
         >
-          {settings.amountSlots.map((amount, index) => (
-            <div key={`amount-slot-${index}`} className="admin-amount-slot">
-              <span>Částka {index + 1}</span>
+          {settings.amountSlots.map((amount, index) => {
+            const isVariantActive =
+              settings.amountPreviews.slotActive[index] !== false;
+            return (
+            <div
+              key={`amount-slot-${index}`}
+              className={[
+                "admin-amount-slot",
+                !isVariantActive ? "is-inactive" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            >
+              <div className="admin-amount-slot-head">
+                <span>Částka {index + 1}</span>
+                <span
+                  className={
+                    isVariantActive
+                      ? "admin-status is-active"
+                      : "admin-status is-inactive"
+                  }
+                >
+                  {isVariantActive ? "Aktivní" : "Neaktivní"}
+                </span>
+              </div>
               <div className="admin-amount-slot-controls">
                 <div
                   className="admin-field-control is-locked has-suffix admin-amount-slot-input"
@@ -745,10 +760,31 @@ export function AdminObchod({
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
 
-          <div className="admin-amount-slot admin-amount-slot-custom">
-            <span>Částka 5</span>
+          <div
+            className={[
+              "admin-amount-slot admin-amount-slot-custom",
+              settings.amountPreviews.customActive === false ? "is-inactive" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            <div className="admin-amount-slot-head">
+              <span>Částka 5</span>
+              <span
+                className={
+                  settings.amountPreviews.customActive !== false
+                    ? "admin-status is-active"
+                    : "admin-status is-inactive"
+                }
+              >
+                {settings.amountPreviews.customActive !== false
+                  ? "Aktivní"
+                  : "Neaktivní"}
+              </span>
+            </div>
             <div className="admin-amount-slot-controls">
               <div
                 className="admin-field-control is-locked admin-amount-slot-input"
@@ -1037,11 +1073,23 @@ export function AdminObchod({
               ? settings.amountPreviews.customPdf ?? null
               : settings.amountPreviews.slotPdfs?.[activeAmountSlot] ?? null
           }
+          active={
+            activeAmountSlot === "custom"
+              ? settings.amountPreviews.customActive !== false
+              : settings.amountPreviews.slotActive[activeAmountSlot] !== false
+          }
           onClose={() => setActiveAmountSlot(null)}
-          onSave={({ amount, preview, pdf }) => {
+          onSave={({ amount, preview, pdf, active }) => {
             if (activeAmountSlot === "custom") {
-              updateAmountCustomPreview(preview);
-              updateAmountCustomPdf(pdf);
+              setSettings((current) => ({
+                ...current,
+                amountPreviews: {
+                  ...current.amountPreviews,
+                  customPreview: preview,
+                  customPdf: pdf,
+                  customActive: active,
+                },
+              }));
               return;
             }
 
@@ -1060,6 +1108,11 @@ export function AdminObchod({
                   current.amountPreviews.slotPdfs ?? [null, null, null, null]
                 ).map((slotPdf, slotIndex) =>
                   slotIndex === activeAmountSlot ? pdf : slotPdf,
+                ),
+                slotActive: (
+                  current.amountPreviews.slotActive ?? [true, true, true, true]
+                ).map((slotActive, slotIndex) =>
+                  slotIndex === activeAmountSlot ? active : slotActive,
                 ),
               },
             }));

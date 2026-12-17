@@ -7,7 +7,12 @@ import {
   resolveCheckoutDeliveryMethods,
   type DeliveryMethodsSettings,
 } from "@/data/admin-voucher-settings";
-import { normalizeVoucherSettings } from "@/lib/voucher-settings";
+import {
+  isPurchasableAmount,
+  isPurchasableExperience,
+  normalizeVoucherSettings,
+  type VoucherSettingsPayload,
+} from "@/lib/voucher-settings";
 import {
   createComgatePayment,
   getComgatePaymentStatus,
@@ -38,6 +43,7 @@ type DeliveryFees = {
 type ShopDeliveryConfig = DeliveryFees & {
   deliveryMethods: DeliveryMethodsSettings;
   experienceDeliveryById: Record<string, DeliveryMethodsSettings>;
+  settings: VoucherSettingsPayload;
 };
 
 const DEFAULT_FEES: DeliveryFees = {
@@ -50,6 +56,7 @@ const DEFAULT_DELIVERY_CONFIG: ShopDeliveryConfig = {
   ...DEFAULT_FEES,
   deliveryMethods: { ...DEFAULT_DELIVERY_METHODS },
   experienceDeliveryById: {},
+  settings: normalizeVoucherSettings(null, "lss"),
 };
 
 const SETTINGS_SELECT =
@@ -141,6 +148,7 @@ function configFromRow(
     postShippingFeeSk,
     deliveryMethods: methodsSource ?? { ...DEFAULT_DELIVERY_METHODS },
     experienceDeliveryById,
+    settings,
   };
 }
 
@@ -261,6 +269,20 @@ export async function POST(request: Request) {
   }
 
   const deliveryConfig = await loadShopDeliveryConfig(body.shopId);
+  if (body.item.kind === "experience") {
+    if (!isPurchasableExperience(deliveryConfig.settings, body.item.id)) {
+      return NextResponse.json(
+        { error: "Tato varianta poukazu není momentálně v nabídce." },
+        { status: 400 },
+      );
+    }
+  } else if (!isPurchasableAmount(deliveryConfig.settings, body.item.amount)) {
+    return NextResponse.json(
+      { error: "Tato částka poukazu není momentálně v nabídce." },
+      { status: 400 },
+    );
+  }
+
   const productDeliveryMethods =
     body.item.kind === "experience"
       ? (deliveryConfig.experienceDeliveryById[body.item.id] ?? null)

@@ -235,6 +235,7 @@ export function AdminExperienceSettingsDrawer({
   useEffect(() => {
     setDraft({
       ...experience,
+      active: experience.active !== false,
       vat: experience.vat ?? { ...DEFAULT_EXPERIENCE_VAT },
       deliveryMethods: normalizeDeliveryMethods(
         experience.deliveryMethods,
@@ -793,6 +794,26 @@ export function AdminExperienceSettingsDrawer({
           <div className="admin-settings-drawer-intro">
             <h2>{draft.title.trim() || (isNew ? "Nová varianta" : draft.title)}</h2>
             <p>{formatCzk(draft.price)}</p>
+          </div>
+
+          <div className="admin-toggle-block admin-variant-active-toggle">
+            <div className="admin-toggle-head">
+              <div>
+                <strong>Aktivní ve shopu</strong>
+                <p>Vypnutá varianta zůstane v adminu, ale nezobrazí se zákazníkům.</p>
+              </div>
+              <button
+                type="button"
+                className={draft.active !== false ? "admin-switch is-on" : "admin-switch"}
+                aria-pressed={draft.active !== false}
+                aria-label={`Varianta: ${draft.active !== false ? "aktivní" : "neaktivní"}`}
+                onClick={() =>
+                  updateDraft({ active: !(draft.active !== false) })
+                }
+              >
+                <span aria-hidden />
+              </button>
+            </div>
           </div>
 
           <label className="admin-field">

@@ -334,6 +334,8 @@ export type AdminExperienceForm = {
   price: number;
   vat: ExperienceVatSettings;
   description: string;
+  /** Zobrazit variantu ve veřejném shopu. */
+  active: boolean;
   /** Které způsoby doručení tento produkt podporuje (průnik s nastavením obchodu). */
   deliveryMethods: DeliveryMethodsSettings;
   checkoutPreview: ExperienceGalleryImage[];
@@ -361,6 +363,7 @@ export function createEmptyExperience(): AdminExperienceForm {
     price: 0,
     vat: { ...DEFAULT_EXPERIENCE_VAT },
     description: "",
+    active: true,
     deliveryMethods: { ...DEFAULT_DELIVERY_METHODS },
     checkoutPreview: [],
     gallery: [],
@@ -433,6 +436,7 @@ export function createInitialVoucherSettings(
         price: experience.price,
         vat: defaultVatForSeedExperience(experience.id, experience.price),
         description: experience.description,
+        active: true,
         deliveryMethods: { ...DEFAULT_DELIVERY_METHODS },
         checkoutPreview: defaultCheckoutPreviewForExperienceId(experience.id),
         gallery: (experience.gallery ?? []).slice(0, MAX_GALLERY_IMAGES),

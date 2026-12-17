@@ -1286,6 +1286,11 @@
   background: color-mix(in srgb, #ea580c 12%, white);
 }
 
+.admin-status.is-inactive {
+  color: var(--admin-muted);
+  background: color-mix(in srgb, #6b6b6b 14%, white);
+}
+
 .admin-table-empty {
   text-align: center;
   color: var(--admin-muted);
@@ -3292,9 +3297,26 @@
   gap: 0.45rem;
 }
 
+.admin-amount-slot.is-inactive {
+  opacity: 0.72;
+}
+
+.admin-amount-slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 1.55rem;
+}
+
+.admin-amount-slot-head > span:first-child,
 .admin-amount-slot > span {
   font-size: 0.88rem;
   font-weight: 500;
+}
+
+.admin-amount-slot-head .admin-status {
+  flex: 0 0 auto;
 }
 
 .admin-amount-slot-controls {
@@ -3423,6 +3445,10 @@
     background 140ms ease;
 }
 
+.admin-experience-row.is-inactive {
+  opacity: 0.72;
+}
+
 .admin-experience-row.is-dragging {
   opacity: 0.35;
   border-style: dashed;
@@ -3506,10 +3532,20 @@
   cursor: pointer;
 }
 
+.admin-experience-row-open .admin-status {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.admin-variant-active-toggle {
+  margin-bottom: 0.35rem;
+}
+
 .admin-experience-row-copy {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
+  flex: 1 1 auto;
   min-width: 0;
 }
 

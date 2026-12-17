@@ -1065,6 +1065,14 @@ button {
   z-index: 0;
 }
 
+.checkout-email-hint {
+  margin: -0.35rem 0 0;
+  padding: 0 0.15rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--muted, #666);
+}
+
 .checkout-post-row {
   display: grid;
   grid-template-columns: 1.35fr 1fr;

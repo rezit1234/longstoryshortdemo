@@ -26,6 +26,10 @@ export type AmountPreviewSettings = {
   customPreview: ExperienceGalleryImage | null;
   slotPdfs: (VoucherPdfPlacement | null)[];
   customPdf: VoucherPdfPlacement | null;
+  /** Zapnutí pevných částek ve widgetu (délka = počet slotů). */
+  slotActive: boolean[];
+  /** Zapnutí vlastní částky ve widgetu. */
+  customActive: boolean;
 };
 
 export const AMOUNT_PREVIEW_DIR = "/poukazycastkanahled";
@@ -70,6 +74,8 @@ export function createDefaultAmountPreviews(
     customPreview: null,
     slotPdfs: [null, null, null, null],
     customPdf: null,
+    slotActive: [true, true, true, true],
+    customActive: true,
   };
 }
 
