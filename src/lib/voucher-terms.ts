@@ -1,10 +1,5 @@
 import type { AmountPreviewSettings } from "@/data/vouchers";
-import {
-  defaultA4Terms,
-  type A4VoucherKind,
-} from "@/lib/voucher-a4-pdf";
 import type { AmountVoucherDesign } from "@/lib/voucher-design";
-import type { ShopId } from "@/data/admin-voucher-settings";
 
 const CUSTOM_TERMS_MAX_LENGTH = 4000;
 
@@ -59,23 +54,4 @@ export function amountCustomTermsText(
     return normalizeCustomTermsText(previews.goldenCustomTerms);
   }
   return normalizeCustomTermsText(previews.classicCustomTerms);
-}
-
-/** Finální odstavce na PDF: vlastní text, jinak výchozí shop/design. */
-export function resolveA4PdfTerms(params: {
-  shopId: ShopId;
-  kind: A4VoucherKind;
-  design?: AmountVoucherDesign;
-  customTermsText?: string | null;
-  storedTerms?: unknown;
-}): string[] {
-  const stored = parseStoredPdfTerms(params.storedTerms);
-  if (stored) return stored;
-  const fromText = parseCustomTerms(params.customTermsText);
-  if (fromText) return fromText;
-  return defaultA4Terms({
-    shopId: params.shopId,
-    kind: params.kind,
-    design: params.design,
-  });
 }

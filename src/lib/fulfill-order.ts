@@ -25,6 +25,7 @@ import {
 } from "@/lib/invoicing/issue-invoice-for-order";
 import {
   generateA4VoucherPdf,
+  resolveA4PdfTerms,
   shopUsesHardcodedA4Pdf,
 } from "@/lib/voucher-a4-pdf";
 import {
@@ -42,10 +43,7 @@ import {
   formatPersonsCs,
   redeemablePartsForExperienceId,
 } from "@/lib/voucher-redemption";
-import {
-  amountCustomTermsText,
-  resolveA4PdfTerms,
-} from "@/lib/voucher-terms";
+import { amountCustomTermsText } from "@/lib/voucher-terms";
 
 type OrderRow = {
   id: string;

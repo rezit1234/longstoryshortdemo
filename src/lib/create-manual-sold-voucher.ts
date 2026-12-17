@@ -20,6 +20,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizeVoucherSettings } from "@/lib/voucher-settings";
 import {
   generateA4VoucherPdf,
+  resolveA4PdfTerms,
   shopUsesHardcodedA4Pdf,
 } from "@/lib/voucher-a4-pdf";
 import {
@@ -43,10 +44,7 @@ import {
   SEAT_QUANTITY_MAX,
   SEAT_QUANTITY_MIN,
 } from "@/lib/voucher-redemption";
-import {
-  amountCustomTermsText,
-  resolveA4PdfTerms,
-} from "@/lib/voucher-terms";
+import { amountCustomTermsText } from "@/lib/voucher-terms";
 import {
   formatPaymentMethodLabel,
   normalizeManualPaymentMethodInput,

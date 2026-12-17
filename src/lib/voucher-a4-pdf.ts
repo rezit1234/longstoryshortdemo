@@ -8,6 +8,10 @@ import {
   normalizeAmountDesign,
   type AmountVoucherDesign,
 } from "@/lib/voucher-design";
+import {
+  parseCustomTerms,
+  parseStoredPdfTerms,
+} from "@/lib/voucher-terms";
 
 const PAGE_WIDTH = 595.2756;
 const PAGE_HEIGHT = 841.8898;
@@ -105,6 +109,10 @@ export type A4VoucherPdfInput = {
   terms?: string[] | null;
 };
 
+export function shopUsesHardcodedA4Pdf(shopId: ShopId | string) {
+  return shopId === "lss" || shopId === "bistrocentral";
+}
+
 export function defaultA4Terms(params: {
   shopId: ShopId;
   kind?: A4VoucherKind;
@@ -119,8 +127,23 @@ export function defaultA4Terms(params: {
   return design === "golden" ? config.goldenTerms : config.terms;
 }
 
-export function shopUsesHardcodedA4Pdf(shopId: ShopId | string) {
-  return shopId === "lss" || shopId === "bistrocentral";
+/** Finální odstavce na PDF: snapshot / vlastní text / výchozí shop+design. */
+export function resolveA4PdfTerms(params: {
+  shopId: ShopId;
+  kind: A4VoucherKind;
+  design?: AmountVoucherDesign;
+  customTermsText?: string | null;
+  storedTerms?: unknown;
+}): string[] {
+  const stored = parseStoredPdfTerms(params.storedTerms);
+  if (stored) return stored;
+  const fromText = parseCustomTerms(params.customTermsText);
+  if (fromText) return fromText;
+  return defaultA4Terms({
+    shopId: params.shopId,
+    kind: params.kind,
+    design: params.design,
+  });
 }
 
 function loadAsset(...parts: string[]) {

@@ -5,6 +5,7 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   generateA4VoucherPdf,
+  resolveA4PdfTerms,
   shopUsesHardcodedA4Pdf,
   type A4VoucherKind,
 } from "@/lib/voucher-a4-pdf";
@@ -12,7 +13,6 @@ import {
   amountServiceTitle,
   normalizeAmountDesign,
 } from "@/lib/voucher-design";
-import { resolveA4PdfTerms } from "@/lib/voucher-terms";
 
 export type SoldVoucherPdfSource = {
   code: string;
