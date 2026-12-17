@@ -139,9 +139,8 @@ class DbSoldVoucherSource implements SoldVoucherSource {
         if (query.shop !== "all") {
           dbQuery = dbQuery.eq("shop_id", query.shop);
         }
-        if (this.activity === "issued") {
-          dbQuery = dbQuery.not("issued_by", "is", null);
-        }
+        // „Jen vystavení“ = všechny prodeje v období (včetně platební brány).
+        // Filtr issued_by jen při výběru konkrétního uživatele.
         if (this.userId) {
           dbQuery = dbQuery.eq("issued_by", this.userId);
         }
@@ -154,7 +153,7 @@ class DbSoldVoucherSource implements SoldVoucherSource {
       if (/vat_breakdown/i.test(message)) {
         return this.listIssuedLegacySelect(admin, query);
       }
-      if (/issued_by/i.test(message) && (this.activity === "issued" || this.userId)) {
+      if (/issued_by/i.test(message) && this.userId) {
         return [];
       }
       if (/issued_by/i.test(message)) {
@@ -181,9 +180,6 @@ class DbSoldVoucherSource implements SoldVoucherSource {
         if (query.shop !== "all") {
           dbQuery = dbQuery.eq("shop_id", query.shop);
         }
-        if (this.activity === "issued") {
-          dbQuery = dbQuery.not("issued_by", "is", null);
-        }
         if (this.userId) {
           dbQuery = dbQuery.eq("issued_by", this.userId);
         }
@@ -192,7 +188,7 @@ class DbSoldVoucherSource implements SoldVoucherSource {
       return this.mapRows(admin, data);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (/issued_by/i.test(message) && (this.activity === "issued" || this.userId)) {
+      if (/issued_by/i.test(message) && this.userId) {
         return [];
       }
       if (/issued_by/i.test(message)) {
@@ -206,7 +202,7 @@ class DbSoldVoucherSource implements SoldVoucherSource {
     admin: ReturnType<typeof createAdminClient>,
     query: { from: string; to: string; shop: ReportShopFilter },
   ): Promise<SoldVoucherRecord[]> {
-    if (this.activity === "issued" || this.userId) return [];
+    if (this.userId) return [];
 
     try {
       const data = await fetchAllRows<Record<string, unknown>>((from, to) => {
