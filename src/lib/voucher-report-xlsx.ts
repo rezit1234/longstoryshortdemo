@@ -296,10 +296,10 @@ export async function buildVoucherReportWorkbook(
     48,
   );
 
-  // Součet pod filtrem, ať zůstane vidět i po filtrování řádků.
+  // Suma sumárum pod filtrem, ať zůstane vidět i po filtrování řádků.
   vouchersSheet.addRow([]);
   const vouchersTotalRow = vouchersSheet.addRow([
-    "Součet",
+    "Suma sumárum",
     `${moneyTotals.count} ks`,
     "",
     "",
@@ -358,8 +358,35 @@ export async function buildVoucherReportWorkbook(
     );
     setMoneyCell(excelRow.getCell("amount"), row.amountCzk);
   }
-  autofitColumns(summarySheet);
-  enableAutoFilter(summarySheet);
+
+  const summaryLastDataRow = Math.max(1, summarySheet.rowCount);
+  enableAutoFilter(summarySheet, { lastDataRow: summaryLastDataRow });
+  autofitColumns(summarySheet, { lastRow: summaryLastDataRow });
+
+  // Suma sumárum pod filtrem — celkový součet reportu.
+  summarySheet.addRow([]);
+  const summaryTotalRow = summarySheet.addRow([
+    "Suma sumárum",
+    "Celkem",
+    moneyTotals.count,
+    moneyTotals.amountExVatCzk,
+    moneyTotals.vatAmountCzk,
+    moneyTotals.amountWithVatCzk,
+  ]);
+  styleTotalRow(summaryTotalRow);
+  for (const col of [1, 2, 3, 4, 5, 6] as const) {
+    const cell = summaryTotalRow.getCell(col);
+    cell.fill = TOTAL_FILL;
+    cell.font = { bold: true, name: "Calibri", size: 11 };
+    cell.alignment = {
+      vertical: "middle",
+      horizontal: col >= 3 ? "right" : "left",
+    };
+  }
+  summaryTotalRow.getCell(3).numFmt = "#,##0";
+  setMoneyCell(summaryTotalRow.getCell(4), moneyTotals.amountExVatCzk);
+  setMoneyCell(summaryTotalRow.getCell(5), moneyTotals.vatAmountCzk);
+  setMoneyCell(summaryTotalRow.getCell(6), moneyTotals.amountWithVatCzk);
 
   if (Array.isArray(report.staffRows) && report.staffRows.length > 0) {
     const staffSheet = workbook.addWorksheet("Podle uživatele", {
@@ -410,6 +437,7 @@ export async function buildVoucherReportWorkbook(
   }
   totalsSheet.addRow([]);
 
+  addSummaryKv(totalsSheet, "Suma sumárum", "", { bold: true });
   addSummaryKv(totalsSheet, "Celkem poukazů", moneyTotals.count, { bold: true });
   addSummaryKv(totalsSheet, "Aktivní", moneyTotals.active);
   addSummaryKv(totalsSheet, "Uplatněné", moneyTotals.redeemed);
