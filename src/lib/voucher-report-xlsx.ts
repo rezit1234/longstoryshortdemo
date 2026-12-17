@@ -296,10 +296,10 @@ export async function buildVoucherReportWorkbook(
     48,
   );
 
-  // Suma sumárum pod filtrem, ať zůstane vidět i po filtrování řádků.
+  // Součet pod filtrem, ať zůstane vidět i po filtrování řádků.
   vouchersSheet.addRow([]);
   const vouchersTotalRow = vouchersSheet.addRow([
-    "Suma sumárum",
+    "Součet",
     `${moneyTotals.count} ks`,
     "",
     "",
@@ -363,10 +363,10 @@ export async function buildVoucherReportWorkbook(
   enableAutoFilter(summarySheet, { lastDataRow: summaryLastDataRow });
   autofitColumns(summarySheet, { lastRow: summaryLastDataRow });
 
-  // Suma sumárum pod filtrem — celkový součet reportu.
+  // Součet pod filtrem — celkový součet reportu.
   summarySheet.addRow([]);
   const summaryTotalRow = summarySheet.addRow([
-    "Suma sumárum",
+    "Součet",
     "Celkem",
     moneyTotals.count,
     moneyTotals.amountExVatCzk,
@@ -437,7 +437,6 @@ export async function buildVoucherReportWorkbook(
   }
   totalsSheet.addRow([]);
 
-  addSummaryKv(totalsSheet, "Suma sumárum", "", { bold: true });
   addSummaryKv(totalsSheet, "Celkem poukazů", moneyTotals.count, { bold: true });
   addSummaryKv(totalsSheet, "Aktivní", moneyTotals.active);
   addSummaryKv(totalsSheet, "Uplatněné", moneyTotals.redeemed);
