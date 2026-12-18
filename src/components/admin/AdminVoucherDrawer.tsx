@@ -1628,9 +1628,11 @@ function AdminVoucherDrawerPanel({
                 Poukaz <strong>{voucher.code}</strong>.{" "}
                 {canPartialSeats && voucher.quantityUnit === "piece"
                   ? "Zadejte počet kusů, které se mají odečíst."
-                  : canPartialSeats
-                    ? "Zadejte počet osob, které se mají odečíst."
-                    : "Zadejte částku nebo část, která se má odečíst."}
+                  : canPartialSeats && voucher.quantityUnit === "night"
+                    ? "Zadejte počet nocí, které se mají odečíst."
+                    : canPartialSeats
+                      ? "Zadejte počet osob, které se mají odečíst."
+                      : "Zadejte částku nebo část, která se má odečíst."}
               </>
             }
             confirmLabel="Potvrdit odečet"
@@ -1664,7 +1666,9 @@ function AdminVoucherDrawerPanel({
                 <span>
                   {voucher.quantityUnit === "piece"
                     ? `Počet kusů k uplatnění (max. ${remainingSeats})`
-                    : `Počet osob k uplatnění (max. ${remainingSeats})`}
+                    : voucher.quantityUnit === "night"
+                      ? `Počet nocí k uplatnění (max. ${remainingSeats})`
+                      : `Počet osob k uplatnění (max. ${remainingSeats})`}
                 </span>
                 <input
                   type="number"

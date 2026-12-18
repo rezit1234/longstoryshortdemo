@@ -22,7 +22,9 @@ import {
   type VoucherPdfPlacement,
 } from "@/data/vouchers";
 import {
+  experienceSupportsNightsPerCode,
   experienceSupportsSeatQuantity,
+  normalizeNightsPerCode,
   normalizeRedeemablePieces,
 } from "@/lib/voucher-redemption";
 import { normalizeCustomTermsText } from "@/lib/voucher-terms";
@@ -209,9 +211,14 @@ function normalizeExperience(
     ? Math.max(0, Number(experience.price))
     : 0;
 
-  const redeemablePieces = experienceSupportsSeatQuantity(id)
-    ? null
-    : normalizeRedeemablePieces(experience.redeemablePieces);
+  const supportsNights = experienceSupportsNightsPerCode(id);
+  const redeemablePieces =
+    experienceSupportsSeatQuantity(id) || supportsNights
+      ? null
+      : normalizeRedeemablePieces(experience.redeemablePieces);
+  const nightsPerCode = supportsNights
+    ? normalizeNightsPerCode(experience.nightsPerCode)
+    : null;
 
   return {
     id,
@@ -223,6 +230,7 @@ function normalizeExperience(
     description: String(experience.description ?? ""),
     active: experience.active !== false,
     redeemablePieces,
+    nightsPerCode,
     customTerms: normalizeCustomTermsText(experience.customTerms),
     deliveryMethods: normalizeDeliveryMethods(
       experience.deliveryMethods,

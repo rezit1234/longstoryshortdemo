@@ -369,32 +369,29 @@ export async function redeemSoldVoucher(params: {
       row.product_name,
       Number.isInteger(seatsTotal) && seatsTotal >= 1 ? seatsTotal : null,
     );
-    const isPieces = quantityUnit === "piece";
+    const unitWord =
+      quantityUnit === "piece"
+        ? { singular: "kus", genitive: "kusů", accusative: "kusy" }
+        : quantityUnit === "night"
+          ? { singular: "noc", genitive: "nocí", accusative: "noci" }
+          : { singular: "osoba", genitive: "osob", accusative: "osoby" };
     if (remaining == null) {
       throw new Error(
-        isPieces
-          ? "Tento poukaz se neuplatňuje po kusech."
-          : "Tento poukaz se neuplatňuje po osobách.",
+        `Tento poukaz se neuplatňuje po ${unitWord.genitive}.`,
       );
     }
     if (remaining <= 0) {
       throw new Error(
-        isPieces
-          ? "Na poukazu už nezůstaly žádné kusy."
-          : "Na poukazu už nezůstaly žádné osoby.",
+        `Na poukazu už nezůstaly žádné ${unitWord.genitive}.`,
       );
     }
     const seatsCount = Math.round(Number(params.seatsCount));
     if (!Number.isInteger(seatsCount) || seatsCount < 1) {
-      throw new Error(
-        isPieces
-          ? "Zadejte kladný počet kusů."
-          : "Zadejte kladný počet osob.",
-      );
+      throw new Error(`Zadejte kladný počet ${unitWord.genitive}.`);
     }
     if (seatsCount > remaining) {
       throw new Error(
-        `Nelze uplatnit víc než zbývá (${remaining} ${isPieces ? "kusů" : "osob"}).`,
+        `Nelze uplatnit víc než zbývá (${remaining} ${unitWord.genitive}).`,
       );
     }
     const nextRemaining = remaining - seatsCount;

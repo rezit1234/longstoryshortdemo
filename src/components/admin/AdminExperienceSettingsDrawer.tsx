@@ -18,6 +18,13 @@ import {
 } from "@/data/admin-voucher-settings";
 import type { ExperienceGalleryImage } from "@/data/vouchers";
 import { formatCzk } from "@/data/vouchers";
+import {
+  experienceSupportsNightsPerCode,
+  experienceSupportsSeatQuantity,
+  NIGHTS_PER_CODE_MAX,
+  NIGHTS_PER_CODE_MIN,
+  normalizeNightsPerCode,
+} from "@/lib/voucher-redemption";
 import { AdminDismissButton } from "./AdminDismissButton";
 import { AdminPdfCodePositionEditor } from "./AdminPdfCodePositionEditor";
 import { AdminPdfQrPositionEditor } from "./AdminPdfQrPositionEditor";
@@ -237,6 +244,7 @@ export function AdminExperienceSettingsDrawer({
       ...experience,
       active: experience.active !== false,
       redeemablePieces: experience.redeemablePieces ?? null,
+      nightsPerCode: experience.nightsPerCode ?? null,
       customTerms: experience.customTerms ?? null,
       vat: experience.vat ?? { ...DEFAULT_EXPERIENCE_VAT },
       deliveryMethods: normalizeDeliveryMethods(
@@ -737,10 +745,17 @@ export function AdminExperienceSettingsDrawer({
   function handleSave() {
     const vat = draft.vat ?? DEFAULT_EXPERIENCE_VAT;
     const price = Math.max(0, draft.price);
+    const supportsNights = experienceSupportsNightsPerCode(draft.id);
+    const supportsSeats = experienceSupportsSeatQuantity(draft.id);
     const piecesRaw =
-      draft.redeemablePieces == null || draft.redeemablePieces === 0
+      supportsNights || supportsSeats
         ? null
-        : Math.round(Number(draft.redeemablePieces));
+        : draft.redeemablePieces == null || draft.redeemablePieces === 0
+          ? null
+          : Math.round(Number(draft.redeemablePieces));
+    const nightsRaw = supportsNights
+      ? normalizeNightsPerCode(draft.nightsPerCode)
+      : null;
     onSave({
       ...draft,
       title: draft.title.trim() || "Nová varianta",
@@ -749,6 +764,7 @@ export function AdminExperienceSettingsDrawer({
         piecesRaw != null && piecesRaw >= 2 && piecesRaw <= 50
           ? piecesRaw
           : null,
+      nightsPerCode: nightsRaw,
       customTerms: draft.customTerms?.trim() ? draft.customTerms.trim() : null,
       vat: {
         ...vat,
@@ -872,35 +888,76 @@ export function AdminExperienceSettingsDrawer({
             </div>
           </label>
 
-          <label className="admin-field">
-            <span>Kusové uplatnění</span>
-            <div className="admin-field-control has-suffix">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={
-                  draft.redeemablePieces != null
-                    ? String(draft.redeemablePieces)
-                    : ""
-                }
-                placeholder="např. 10"
-                onChange={(event) => {
-                  const digits = event.target.value.replace(/\D/g, "");
-                  updateDraft({
-                    redeemablePieces:
-                      digits === "" ? null : Number(digits),
-                  });
-                }}
-              />
-              <span className="admin-field-control-suffix" aria-hidden>
-                ks
-              </span>
-            </div>
-            <p className="admin-field-hint">
-              Volitelné. Např. 10 u poukazu na chleby — recepce pak odečítá kusy.
-              Prázdné = uplatní se najednou.
-            </p>
-          </label>
+          {experienceSupportsNightsPerCode(draft.id) ? (
+            <label className="admin-field">
+              <span>Počet nocí na kód</span>
+              <div className="admin-field-control has-suffix">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={
+                    draft.nightsPerCode != null
+                      ? String(draft.nightsPerCode)
+                      : "1"
+                  }
+                  placeholder="1"
+                  onChange={(event) => {
+                    const digits = event.target.value.replace(/\D/g, "");
+                    if (digits === "") {
+                      updateDraft({ nightsPerCode: null });
+                      return;
+                    }
+                    const n = Number(digits);
+                    updateDraft({
+                      nightsPerCode:
+                        n < NIGHTS_PER_CODE_MIN
+                          ? NIGHTS_PER_CODE_MIN
+                          : n > NIGHTS_PER_CODE_MAX
+                            ? NIGHTS_PER_CODE_MAX
+                            : n,
+                    });
+                  }}
+                />
+                <span className="admin-field-control-suffix" aria-hidden>
+                  nocí
+                </span>
+              </div>
+              <p className="admin-field-hint">
+                Kolik nocí platí jeden kód (1–{NIGHTS_PER_CODE_MAX}). Počet
+                poukazů v košíku = počet kódů. Chef&apos;s Table se neřeší tady.
+              </p>
+            </label>
+          ) : !experienceSupportsSeatQuantity(draft.id) ? (
+            <label className="admin-field">
+              <span>Kusové uplatnění</span>
+              <div className="admin-field-control has-suffix">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={
+                    draft.redeemablePieces != null
+                      ? String(draft.redeemablePieces)
+                      : ""
+                  }
+                  placeholder="např. 10"
+                  onChange={(event) => {
+                    const digits = event.target.value.replace(/\D/g, "");
+                    updateDraft({
+                      redeemablePieces:
+                        digits === "" ? null : Number(digits),
+                    });
+                  }}
+                />
+                <span className="admin-field-control-suffix" aria-hidden>
+                  ks
+                </span>
+              </div>
+              <p className="admin-field-hint">
+                Volitelné. Např. 10 u poukazu na chleby — recepce pak odečítá
+                kusy. Prázdné = uplatní se najednou.
+              </p>
+            </label>
+          ) : null}
 
           <label className="admin-field">
             <span>Podmínky uplatnění</span>

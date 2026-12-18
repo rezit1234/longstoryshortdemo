@@ -16,6 +16,7 @@ import {
 } from "@/lib/voucher-payment-method";
 import { normalizeAmountDesign } from "@/lib/voucher-design";
 import {
+  formatNightsCs,
   formatPiecesCs,
   parseRedeemableParts,
   quantityUnitFromSoldProduct,
@@ -129,10 +130,16 @@ function formatValueLabel(row: SoldVoucherRow) {
     seats == null ? null : (asNonNegInt(row.remaining_seats) ?? seats);
   const quantityUnit = quantityUnitFromSoldProduct(row.product_name, seats);
   if (
-    quantityUnit === "piece" &&
+    (quantityUnit === "piece" || quantityUnit === "night") &&
     seats != null &&
     remainingSeats != null
   ) {
+    if (quantityUnit === "night") {
+      if (remainingSeats !== seats) {
+        return `${remainingSeats} / ${seats} nocí · ${formatCzk(unit)}`;
+      }
+      return `${formatNightsCs(seats)} · ${formatCzk(unit)}`;
+    }
     if (remainingSeats !== seats) {
       return `${remainingSeats} / ${seats} ks · ${formatCzk(unit)}`;
     }

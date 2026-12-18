@@ -6,8 +6,8 @@ export type RedeemablePart = {
 
 export type VoucherRedemptionKind = "full" | "amount" | "part" | "seats";
 
-/** Jednotka u seats/remaining_seats: osoby (Chef's Table) vs. kusy (např. chleby). */
-export type QuantityUnit = "person" | "piece";
+/** Jednotka u seats/remaining_seats: osoby / kusy / noci (pokoje). */
+export type QuantityUnit = "person" | "piece" | "night";
 
 export type VoucherRedemptionStateBefore = {
   status: string;
@@ -30,6 +30,10 @@ export const SEAT_QUANTITY_MAX = 8;
 /** Kusové uplatnění u zážitku (např. poukaz na 10 chlebů). */
 export const REDEEMABLE_PIECES_MIN = 2;
 export const REDEEMABLE_PIECES_MAX = 50;
+
+/** Počet nocí na jeden kód u čistého pokoje (bez Chef's Table). */
+export const NIGHTS_PER_CODE_MIN = 1;
+export const NIGHTS_PER_CODE_MAX = 14;
 
 /** Počet kusů jednoho částkového poukazu při ručním vystavení (každý kus = vlastní kód). */
 export const MANUAL_VOUCHER_QUANTITY_MIN = 1;
@@ -62,9 +66,38 @@ export function formatPiecesCs(count: number) {
   return `${n} kusů`;
 }
 
+export function formatNightsCs(count: number) {
+  const n = Math.max(0, Math.round(count));
+  if (n === 1) return "1 noc";
+  if (n >= 2 && n <= 4) return `${n} noci`;
+  return `${n} nocí`;
+}
+
+export function normalizeNightsPerCode(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const n = Math.round(Number(value));
+  if (
+    !Number.isInteger(n) ||
+    n < NIGHTS_PER_CODE_MIN ||
+    n > NIGHTS_PER_CODE_MAX
+  ) {
+    return null;
+  }
+  // 1 noc = výchozí chování (bez seats) — ukládáme null.
+  if (n <= 1) return null;
+  return n;
+}
+
+/** Čistý pokoj (bez Chef's Table) — smí mít počet nocí na kód. */
+export function experienceSupportsNightsPerCode(experienceId: string) {
+  return (
+    experienceIdHasRoom(experienceId) && !experienceIdHasChefsTable(experienceId)
+  );
+}
+
 /**
- * U prodaného poukazu: seats = osoby (Chef's Table) nebo kusy (chleby apod.).
- * Chef's Table detekujeme z názvu; ostatní seats bereme jako kusy.
+ * U prodaného poukazu: seats = osoby / kusy / noci.
+ * Chef's Table a „pro N osob“ = osoby; „N nocí“ v názvu = noci; jinak kusy.
  */
 export function quantityUnitFromSoldProduct(
   productName: string,
@@ -75,6 +108,9 @@ export function quantityUnitFromSoldProduct(
   if (name.includes("chef") || /pro\s+\d+\s+osob/.test(name)) {
     return "person";
   }
+  if (/\d+\s*noc/.test(name) || name.includes(" noc")) {
+    return "night";
+  }
   return "piece";
 }
 
@@ -84,6 +120,9 @@ export function quantityUnitLabel(
 ) {
   if (unit === "person") {
     return options?.plural ? "osoby" : "osob";
+  }
+  if (unit === "night") {
+    return options?.plural ? "noci" : "nocí";
   }
   return options?.plural ? "kusy" : "kusů";
 }

@@ -37,6 +37,7 @@ import {
 import { computeVoucherValidUntilIso } from "@/lib/voucher-validity";
 import {
   experienceSupportsSeatQuantity,
+  formatNightsCs,
   formatPersonsCs,
   MANUAL_VOUCHER_QUANTITY_MAX,
   MANUAL_VOUCHER_QUANTITY_MIN,
@@ -376,6 +377,19 @@ export async function createManualSoldVoucher(
       if (count > 1) {
         productName = `${experience.title} pro ${formatPersonsCs(count)}`;
       }
+    } else if (experience.nightsPerCode && experience.nightsPerCode >= 2) {
+      // Více nocí na jednom kódu (čistý pokoj).
+      seats = experience.nightsPerCode;
+      productName = `${experience.title} · ${formatNightsCs(experience.nightsPerCode)}`;
+      const rawQuantity = Math.round(Number(input.quantity ?? 1));
+      if (
+        !Number.isInteger(rawQuantity) ||
+        rawQuantity < MANUAL_VOUCHER_QUANTITY_MIN ||
+        rawQuantity > MANUAL_VOUCHER_QUANTITY_MAX
+      ) {
+        throw new Error("Neplatný počet poukazů.");
+      }
+      quantity = rawQuantity;
     } else if (experience.redeemablePieces) {
       // Kusové uplatnění na jednom poukazu (např. 10 chlebů).
       seats = experience.redeemablePieces;

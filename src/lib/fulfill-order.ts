@@ -40,6 +40,7 @@ import {
 import { computeVoucherValidUntilIso } from "@/lib/voucher-validity";
 import {
   experienceSupportsSeatQuantity,
+  formatNightsCs,
   formatPersonsCs,
   redeemablePartsForExperienceId,
 } from "@/lib/voucher-redemption";
@@ -76,7 +77,10 @@ function amountDesignFromOrder(order: OrderRow) {
   return normalizeAmountDesign(order.item.design);
 }
 
-function productNameFromOrder(order: OrderRow) {
+function productNameFromOrder(
+  order: OrderRow,
+  nightsPerCode?: number | null,
+) {
   if (order.item_kind === "amount") {
     const amount =
       typeof order.item.amount === "number"
@@ -88,6 +92,9 @@ function productNameFromOrder(order: OrderRow) {
   const seats = seatsFromOrderItem(order.item);
   if (seats && seats > 1) {
     return `${title} pro ${formatPersonsCs(seats)}`;
+  }
+  if (nightsPerCode && nightsPerCode >= 2) {
+    return `${title} · ${formatNightsCs(nightsPerCode)}`;
   }
   return title;
 }
@@ -335,7 +342,6 @@ export async function fulfillPaidOrder(orderId: string) {
     settings.validityMonths,
   );
   const codes = await generateUniqueCodes(admin, typed.quantity, typed.shop_id);
-  const productName = productNameFromOrder(typed);
   const shippingAddress = shippingAddressFromDelivery(typed.delivery);
   const shippingShare = Math.floor(typed.shipping_fee_czk / typed.quantity);
   const placement = resolvePdfPlacement(settings, typed);
@@ -370,13 +376,22 @@ export async function fulfillPaidOrder(orderId: string) {
     typed.item_kind === "experience"
       ? redeemablePartsForExperienceId(experienceId)
       : null;
+  const nightsPerCode =
+    typed.item_kind === "experience" &&
+    experience?.nightsPerCode &&
+    experience.nightsPerCode >= 2
+      ? experience.nightsPerCode
+      : null;
   const seats =
     typed.item_kind === "experience" &&
     experienceSupportsSeatQuantity(experienceId)
       ? seatsFromOrderItem(typed.item)
-      : typed.item_kind === "experience" && experience?.redeemablePieces
-        ? experience.redeemablePieces
-        : null;
+      : nightsPerCode
+        ? nightsPerCode
+        : typed.item_kind === "experience" && experience?.redeemablePieces
+          ? experience.redeemablePieces
+          : null;
+  const productName = productNameFromOrder(typed, nightsPerCode);
 
   const amountDesignForTerms =
     typed.item_kind === "amount" ? amountDesignFromOrder(typed) : "classic";

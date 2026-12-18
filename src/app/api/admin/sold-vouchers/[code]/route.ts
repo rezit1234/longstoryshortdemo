@@ -22,6 +22,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizeVoucherSettings } from "@/lib/voucher-settings";
 import {
   experienceSupportsSeatQuantity,
+  formatNightsCs,
   redeemablePartsForExperienceId,
   SEAT_QUANTITY_MIN,
 } from "@/lib/voucher-redemption";
@@ -501,6 +502,7 @@ export async function PATCH(
           patch.redeemable_parts = null;
         } else {
           let redeemablePieces: number | null = null;
+          let nightsPerCode: number | null = null;
           if (experienceId) {
             const { data: settingsRow } = await admin
               .from("voucher_settings")
@@ -515,11 +517,23 @@ export async function PATCH(
               },
               String(current.shop_id),
             );
-            redeemablePieces =
-              settings.experiences.find((item) => item.id === experienceId)
-                ?.redeemablePieces ?? null;
+            const matched = settings.experiences.find(
+              (item) => item.id === experienceId,
+            );
+            redeemablePieces = matched?.redeemablePieces ?? null;
+            nightsPerCode =
+              matched?.nightsPerCode && matched.nightsPerCode >= 2
+                ? matched.nightsPerCode
+                : null;
           }
-          if (redeemablePieces) {
+          if (nightsPerCode) {
+            patch.seats = nightsPerCode;
+            patch.remaining_seats = nightsPerCode;
+            patch.redeemable_parts = null;
+            if (productNameValue) {
+              patch.product_name = `${productNameValue} · ${formatNightsCs(nightsPerCode)}`;
+            }
+          } else if (redeemablePieces) {
             patch.seats = redeemablePieces;
             patch.remaining_seats = redeemablePieces;
             patch.redeemable_parts = null;

@@ -58,7 +58,7 @@ export type AdminSoldVoucher = {
   /** Zbývající počet jednotek k uplatnění. */
   remainingSeats?: number | null;
   /** Jak interpretovat seats: osoby vs. kusy. */
-  quantityUnit?: "person" | "piece" | null;
+  quantityUnit?: "person" | "piece" | "night" | null;
   redeemableParts?: AdminRedeemablePart[] | null;
   isGift?: boolean;
   deliveryEmail?: string | null;

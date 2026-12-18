@@ -338,9 +338,14 @@ export type AdminExperienceForm = {
   active: boolean;
   /**
    * Kusové uplatnění (např. 10 chlebů). null = uplatní se najednou.
-   * Nesmí se kombinovat s Chef's Table (počet osob).
+   * Nesmí se kombinovat s Chef's Table (počet osob) ani s nocemi u pokoje.
    */
   redeemablePieces: number | null;
+  /**
+   * Počet nocí na jeden kód u čistého pokoje (bez Chef's Table).
+   * null / 1 = jedna noc; 2–14 = víc nocí na stejném kódu.
+   */
+  nightsPerCode: number | null;
   /**
    * Vlastní podmínky uplatnění na PDF.
    * Pokud vyplněno, nahradí výchozí text obchodu.
@@ -375,6 +380,7 @@ export function createEmptyExperience(): AdminExperienceForm {
     description: "",
     active: true,
     redeemablePieces: null,
+    nightsPerCode: null,
     customTerms: null,
     deliveryMethods: { ...DEFAULT_DELIVERY_METHODS },
     checkoutPreview: [],
@@ -450,6 +456,7 @@ export function createInitialVoucherSettings(
         description: experience.description,
         active: true,
         redeemablePieces: null,
+        nightsPerCode: null,
         customTerms: null,
         deliveryMethods: { ...DEFAULT_DELIVERY_METHODS },
         checkoutPreview: defaultCheckoutPreviewForExperienceId(experience.id),
