@@ -15,6 +15,7 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ShopId } from "@/data/admin-voucher-settings";
 import { isShopEnabled } from "@/data/shops";
+import { adminSupportsGoldenAmount } from "@/lib/voucher-design";
 import { NextResponse } from "next/server";
 
 const LIST_SELECT =
@@ -233,7 +234,10 @@ export async function POST(request: Request) {
         : typeof body.amountCzk === "string"
           ? Number(body.amountCzk)
           : undefined,
-    design: body.design === "golden" ? "golden" : "classic",
+    design:
+      body.design === "golden" && adminSupportsGoldenAmount(shopId)
+        ? "golden"
+        : "classic",
     buyerName: typeof body.buyerName === "string" ? body.buyerName : "",
     buyerEmail: typeof body.buyerEmail === "string" ? body.buyerEmail : "",
     buyerPhone: typeof body.buyerPhone === "string" ? body.buyerPhone : "",

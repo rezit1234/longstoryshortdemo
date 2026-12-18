@@ -10,9 +10,17 @@ export function isAmountDesign(value: unknown): value is AmountVoucherDesign {
   return value === "classic" || value === "golden";
 }
 
-/** Obchody, kde nabízíme výběr Klasický / Zlatý u částkových poukazů. */
+/** Obchody, kde nabízíme výběr Klasický / Zlatý u částkových poukazů (shop). */
 export function shopSupportsGoldenAmount(shopId: string) {
   return shopId === "lss" || shopId === "bistrocentral";
+}
+
+/**
+ * Obchody, kde smí recepce vystavit Zlatý univerzál ručně v adminu.
+ * Bistro Central: jen webový nákup, ne ruční vystavení.
+ */
+export function adminSupportsGoldenAmount(shopId: string) {
+  return shopId === "lss";
 }
 
 export function amountProductName(

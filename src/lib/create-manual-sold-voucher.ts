@@ -24,10 +24,10 @@ import {
   shopUsesHardcodedA4Pdf,
 } from "@/lib/voucher-a4-pdf";
 import {
+  adminSupportsGoldenAmount,
   amountProductName,
   amountServiceTitle,
   normalizeAmountDesign,
-  shopSupportsGoldenAmount,
   type AmountVoucherDesign,
 } from "@/lib/voucher-design";
 import {
@@ -421,7 +421,7 @@ export async function createManualSoldVoucher(
     }
     quantity = rawQuantity;
     unitPrice = Math.round(amount);
-    amountDesign = shopSupportsGoldenAmount(input.shopId)
+    amountDesign = adminSupportsGoldenAmount(input.shopId)
       ? normalizeAmountDesign(input.design)
       : "classic";
     productName = amountProductName(unitPrice, amountDesign);

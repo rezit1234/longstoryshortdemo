@@ -25,7 +25,7 @@ import {
   SEAT_QUANTITY_MIN,
 } from "@/lib/voucher-redemption";
 import {
-  shopSupportsGoldenAmount,
+  adminSupportsGoldenAmount,
   type AmountVoucherDesign,
 } from "@/lib/voucher-design";
 import {
@@ -127,7 +127,7 @@ export function AdminAddVoucherDrawer({
   const [amountDesign, setAmountDesign] =
     useState<AmountVoucherDesign>("classic");
   const [quantity, setQuantity] = useState("1");
-  const showGoldenDesign = shopSupportsGoldenAmount(shopId);
+  const showGoldenDesign = adminSupportsGoldenAmount(shopId);
 
   useEffect(() => {
     if (!showGoldenDesign && amountDesign !== "classic") {
