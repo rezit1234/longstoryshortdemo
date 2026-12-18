@@ -2635,7 +2635,7 @@ function AmountPanel({
       </div>
 
       {showDesignPicker ? (
-        <div className="amount-design-picker">
+        <div className="amount-type-section">
           <p className="panel-lead">Vyberte typ poukazu</p>
           <div
             className={
@@ -2672,16 +2672,17 @@ function AmountPanel({
               Zlatý univerzál
             </button>
           </div>
+          <p className="amount-validity-blurb">
+            {amountValidityBlurb(shopId, design)}
+          </p>
         </div>
-      ) : null}
+      ) : (
+        <p className="amount-validity-blurb">
+          {amountValidityBlurb(shopId, "classic")}
+        </p>
+      )}
 
-      <p className="amount-validity-blurb">
-        {amountValidityBlurb(
-          shopId,
-          showDesignPicker ? design : "classic",
-        )}
-      </p>
-
+      <div className="amount-value-section">
       <p className="panel-lead">Vyberte hodnotu</p>
 
       <div className="amount-chip-scroller-wrap">
@@ -2768,6 +2769,7 @@ function AmountPanel({
           ) : null}
         </div>
       ) : null}
+      </div>
 
       <button
         type="button"
