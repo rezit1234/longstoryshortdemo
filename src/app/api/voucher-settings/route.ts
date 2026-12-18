@@ -110,6 +110,7 @@ function amountPreviewsForStorage(
   if (mode === "native") {
     return {
       ...settings.amountPreviews,
+      goldenAmountSlots: settings.goldenAmountSlots,
       pickupFee: settings.pickupFee,
       postShippingFee: settings.postShippingFee,
       postShippingFeeSk: settings.postShippingFeeSk,
@@ -125,6 +126,7 @@ function amountPreviewsForStorage(
     return {
       ...stripInternalPreviewKeys(existing),
       ...settings.amountPreviews,
+      goldenAmountSlots: settings.goldenAmountSlots,
       pickupFee: settings.pickupFee,
       postShippingFee: settings.postShippingFee,
       postShippingFeeSk: settings.postShippingFeeSk,

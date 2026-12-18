@@ -34,11 +34,13 @@ import {
 import { trackMetaEvent } from "@/lib/meta-pixel";
 import {
   isAmountCustomActive,
+  isGoldenAmountEnabled,
   settingsToAmountVouchers,
   settingsToExperienceVouchers,
 } from "@/lib/voucher-settings";
 import {
   amountValidityBlurb,
+  shopOffersGoldenAmount,
   shopSupportsGoldenAmount,
   type AmountVoucherDesign,
 } from "@/lib/voucher-design";
@@ -1124,10 +1126,17 @@ export function VoucherShop({ shopId = "lss" }: { shopId?: ShopId } = {}) {
   const [amountVouchers, setAmountVouchers] = useState<AmountVoucher[]>(
     shopId === "lss" ? AMOUNT_VOUCHERS : [],
   );
+  const [goldenAmountVouchers, setGoldenAmountVouchers] = useState<
+    AmountVoucher[]
+  >([]);
   const [amountPreviews, setAmountPreviews] = useState<AmountPreviewSettings | null>(
     null,
   );
   const [amountCustomActive, setAmountCustomActive] = useState(true);
+  const [goldenCustomActive, setGoldenCustomActive] = useState(true);
+  const [goldenEnabled, setGoldenEnabled] = useState(
+    shopSupportsGoldenAmount(shopId),
+  );
   const [deliveryFees, setDeliveryFees] = useState<DeliveryFees>(DEFAULT_DELIVERY_FEES);
   const [deliveryMethods, setDeliveryMethods] = useState<DeliveryMethodsSettings>(
     DEFAULT_DELIVERY_METHODS,
@@ -1143,7 +1152,11 @@ export function VoucherShop({ shopId = "lss" }: { shopId?: ShopId } = {}) {
   const shopRef = useRef<HTMLDivElement>(null);
 
   const hasExperiences = experienceVouchers.length > 0;
-  const hasAmounts = amountVouchers.length > 0 || amountCustomActive;
+  const hasAmounts =
+    amountVouchers.length > 0 ||
+    amountCustomActive ||
+    (shopOffersGoldenAmount(shopId, goldenEnabled) &&
+      (goldenAmountVouchers.length > 0 || goldenCustomActive));
   const showTypeTabs = hasExperiences && hasAmounts;
   const activeTab: ShopTab = showTypeTabs
     ? tab
@@ -1164,12 +1177,21 @@ export function VoucherShop({ shopId = "lss" }: { shopId?: ShopId } = {}) {
         } | null;
         if (!response.ok || !data?.settings || cancelled) return;
 
-        const nextAmounts = settingsToAmountVouchers(data.settings);
+        const nextAmounts = settingsToAmountVouchers(data.settings, {
+          design: "classic",
+        });
+        const nextGoldenAmounts = settingsToAmountVouchers(data.settings, {
+          design: "golden",
+        });
         const nextExperiences = settingsToExperienceVouchers(data.settings);
-        const nextCustomActive = isAmountCustomActive(data.settings);
+        const nextCustomActive = isAmountCustomActive(data.settings, "classic");
+        const nextGoldenCustom = isAmountCustomActive(data.settings, "golden");
         setAmountVouchers(nextAmounts);
+        setGoldenAmountVouchers(nextGoldenAmounts);
         setAmountPreviews(data.settings.amountPreviews);
         setAmountCustomActive(nextCustomActive);
+        setGoldenCustomActive(nextGoldenCustom);
+        setGoldenEnabled(isGoldenAmountEnabled(data.settings));
         setDeliveryFees({
           pickupFee: data.settings.pickupFee,
           postShippingFee: data.settings.postShippingFee,
@@ -1324,13 +1346,18 @@ export function VoucherShop({ shopId = "lss" }: { shopId?: ShopId } = {}) {
               ) : hasAmounts ? (
                 <AmountPanel
                   shopId={shopId}
-                  vouchers={amountVouchers}
+                  classicVouchers={amountVouchers}
+                  goldenVouchers={goldenAmountVouchers}
                   selectedAmount={selectedAmount}
                   amountLabel={brand.amountLabel}
                   amountMarkSrc={brand.amountMarkSrc}
                   amountMarkCompact={brand.amountMarkCompact}
-                  showCustom={amountCustomActive}
-                  showDesignPicker={shopSupportsGoldenAmount(shopId)}
+                  classicCustomActive={amountCustomActive}
+                  goldenCustomActive={goldenCustomActive}
+                  showDesignPicker={shopOffersGoldenAmount(
+                    shopId,
+                    goldenEnabled,
+                  )}
                   onSelect={setSelectedAmount}
                   onBuy={(amount, design) =>
                     setCheckoutItem({
@@ -1339,7 +1366,9 @@ export function VoucherShop({ shopId = "lss" }: { shopId?: ShopId } = {}) {
                       design,
                       preview: resolveAmountCheckoutPreview(
                         amount,
-                        amountVouchers,
+                        design === "golden"
+                          ? goldenAmountVouchers
+                          : amountVouchers,
                         amountPreviews,
                         design,
                       ),
@@ -2436,28 +2465,38 @@ function CheckoutPanel({
 
 function AmountPanel({
   shopId,
-  vouchers,
+  classicVouchers,
+  goldenVouchers,
   selectedAmount,
   amountLabel,
   amountMarkSrc,
   amountMarkCompact,
-  showCustom = true,
+  classicCustomActive = true,
+  goldenCustomActive = true,
   showDesignPicker = false,
   onSelect,
   onBuy,
 }: {
   shopId: string;
-  vouchers: AmountVoucher[];
+  classicVouchers: AmountVoucher[];
+  goldenVouchers: AmountVoucher[];
   selectedAmount: number;
   amountLabel: string;
   amountMarkSrc?: string;
   amountMarkCompact?: boolean;
-  showCustom?: boolean;
+  classicCustomActive?: boolean;
+  goldenCustomActive?: boolean;
   showDesignPicker?: boolean;
   onSelect: (amount: number) => void;
   onBuy: (amount: number, design: AmountVoucherDesign) => void;
 }) {
   const [design, setDesign] = useState<AmountVoucherDesign>("classic");
+  const vouchers =
+    showDesignPicker && design === "golden" ? goldenVouchers : classicVouchers;
+  const showCustom =
+    showDesignPicker && design === "golden"
+      ? goldenCustomActive
+      : classicCustomActive;
   const [isCustom, setIsCustom] = useState(
     () => showCustom && vouchers.length === 0,
   );
@@ -2477,6 +2516,17 @@ function AmountPanel({
       setIsCustom(true);
     }
   }, [showCustom, vouchers, isCustom, onSelect]);
+
+  useEffect(() => {
+    if (isCustom) return;
+    const stillValid = vouchers.some(
+      (voucher) => voucher.amount === selectedAmount,
+    );
+    if (!stillValid) {
+      if (vouchers[0]) onSelect(vouchers[0].amount);
+      else if (showCustom) setIsCustom(true);
+    }
+  }, [design, vouchers, selectedAmount, isCustom, showCustom, onSelect]);
 
   const minAmount = vouchers[0]?.amount ?? 1000;
   const customAmount = Number(customInput.replace(/\s/g, ""));
@@ -2602,7 +2652,10 @@ function AmountPanel({
               role="tab"
               aria-selected={design === "classic"}
               className={design === "classic" ? "is-active" : undefined}
-              onClick={() => setDesign("classic")}
+              onClick={() => {
+                setDesign("classic");
+                setIsCustom(false);
+              }}
             >
               Klasický
             </button>
@@ -2611,7 +2664,10 @@ function AmountPanel({
               role="tab"
               aria-selected={design === "golden"}
               className={design === "golden" ? "is-active" : undefined}
-              onClick={() => setDesign("golden")}
+              onClick={() => {
+                setDesign("golden");
+                setIsCustom(false);
+              }}
             >
               Zlatý univerzál
             </button>

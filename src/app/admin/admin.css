@@ -2045,6 +2045,13 @@
   gap: 1.15rem;
 }
 
+.admin-subsection-title {
+  margin: 1.35rem 0 0.65rem;
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
 .admin-shop-panel h2 {
   margin: 0;
   font-size: 1.15rem;

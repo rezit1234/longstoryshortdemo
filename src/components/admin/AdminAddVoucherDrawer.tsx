@@ -87,10 +87,17 @@ export function AdminAddVoucherDrawer({
   const [settings, setSettings] = useState<AdminVoucherSettings>(fallbackSettings);
   const [settingsHydrated, setSettingsHydrated] = useState(false);
 
-  const amountOptions = useMemo(
-    () => settings.amountSlots.filter((amount): amount is number => amount !== null),
-    [settings.amountSlots],
-  );
+  const [amountDesign, setAmountDesign] =
+    useState<AmountVoucherDesign>("classic");
+  const amountOptions = useMemo(() => {
+    const slots =
+      amountDesign === "golden"
+        ? settings.goldenAmountSlots
+        : settings.amountSlots;
+    return (slots ?? []).filter(
+      (amount): amount is number => amount !== null,
+    );
+  }, [settings.amountSlots, settings.goldenAmountSlots, amountDesign]);
 
   const experienceOptions = useMemo(
     () =>
@@ -103,18 +110,23 @@ export function AdminAddVoucherDrawer({
 
   const hasExperiences = experienceOptions.length > 0;
   const showTypeTabs = hasExperiences;
+  const showGoldenDesign = adminSupportsGoldenAmount(shopId);
+  const showCustomAmount =
+    amountDesign === "golden"
+      ? settings.amountPreviews.goldenCustomActive !== false
+      : true;
 
   const [isClosing, setIsClosing] = useState(false);
-  const amountSelectOptions = useMemo(
-    () => [
-      ...amountOptions.map((amount) => ({
-        value: String(amount),
-        label: formatCzk(amount),
-      })),
-      { value: "custom", label: "Vlastní" },
-    ],
-    [amountOptions],
-  );
+  const amountSelectOptions = useMemo(() => {
+    const options = amountOptions.map((amount) => ({
+      value: String(amount),
+      label: formatCzk(amount),
+    }));
+    if (showCustomAmount) {
+      options.push({ value: "custom", label: "Vlastní" });
+    }
+    return options;
+  }, [amountOptions, showCustomAmount]);
 
   const [kind, setKind] = useState<VoucherKind>("experience");
   const [experienceId, setExperienceId] = useState(experienceOptions[0]?.value ?? "");
@@ -124,16 +136,27 @@ export function AdminAddVoucherDrawer({
     amountSelectOptions[0]?.value ?? "custom",
   );
   const [customAmount, setCustomAmount] = useState("");
-  const [amountDesign, setAmountDesign] =
-    useState<AmountVoucherDesign>("classic");
   const [quantity, setQuantity] = useState("1");
-  const showGoldenDesign = adminSupportsGoldenAmount(shopId);
 
   useEffect(() => {
     if (!showGoldenDesign && amountDesign !== "classic") {
       setAmountDesign("classic");
     }
   }, [showGoldenDesign, amountDesign]);
+
+  useEffect(() => {
+    setAmountValue((current) => {
+      if (current === "custom" && showCustomAmount) return current;
+      return amountOptions.some((amount) => String(amount) === current)
+        ? current
+        : amountOptions[0]
+          ? String(amountOptions[0])
+          : showCustomAmount
+            ? "custom"
+            : "";
+    });
+  }, [amountDesign, amountOptions, showCustomAmount]);
+
   // Počet kusů: u částek a u zážitků kromě Chef's Table (tam je počet osob).
   const supportsQuantity =
     kind === "amount" || (kind === "experience" && !supportsSeats);
@@ -235,22 +258,26 @@ export function AdminAddVoucherDrawer({
     });
 
     setAmountValue((current) => {
-      if (current === "custom") return current;
-      const amounts = settings.amountSlots.filter(
-        (amount): amount is number => amount !== null,
-      );
-      return amounts.some((amount) => String(amount) === current)
+      if (current === "custom" && showCustomAmount) return current;
+      return amountOptions.some((amount) => String(amount) === current)
         ? current
-        : amounts[0]
-          ? String(amounts[0])
-          : "custom";
+        : amountOptions[0]
+          ? String(amountOptions[0])
+          : showCustomAmount
+            ? "custom"
+            : "";
     });
 
     // Obchod bez zážitků → jen částka (skrytý přepínač typu).
     if (settings.experiences.length === 0) {
       setKind("amount");
     }
-  }, [settings, settingsHydrated]);
+  }, [
+    settings,
+    settingsHydrated,
+    amountOptions,
+    showCustomAmount,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

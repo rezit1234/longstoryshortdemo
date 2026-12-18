@@ -422,6 +422,8 @@ function defaultVatForSeedExperience(
 export type AdminVoucherSettings = {
   validityMonths: number;
   amountSlots: (number | null)[];
+  /** Pevné částky pro Zlatý univerzál (oddělené od klasiky). */
+  goldenAmountSlots: (number | null)[];
   amountPreviews: AmountPreviewSettings;
   experiences: AdminExperienceForm[];
   /** Příplatek za dárkové balení při vyzvednutí na recepci. */
@@ -474,6 +476,7 @@ export function createInitialVoucherSettings(
   return {
     validityMonths: 12,
     amountSlots,
+    goldenAmountSlots: [...amountSlots],
     amountPreviews: createDefaultAmountPreviews(amountSlots),
     experiences,
     pickupFee: DEFAULT_PICKUP_FEE,

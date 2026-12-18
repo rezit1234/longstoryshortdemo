@@ -280,7 +280,13 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-  } else if (!isPurchasableAmount(deliveryConfig.settings, body.item.amount)) {
+  } else if (
+    !isPurchasableAmount(
+      deliveryConfig.settings,
+      body.item.amount,
+      body.item.design === "golden" ? "golden" : "classic",
+    )
+  ) {
     return NextResponse.json(
       { error: "Tato částka poukazu není momentálně v nabídce." },
       { status: 400 },

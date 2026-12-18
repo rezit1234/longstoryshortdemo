@@ -24,6 +24,11 @@ import { AdminSelect } from "./AdminSelect";
 import { useAdminUser } from "./AdminUserProvider";
 import { IconPlus } from "./icons";
 
+type ActiveAmountTarget = {
+  design: "classic" | "golden";
+  slot: number | "custom";
+};
+
 const VALIDITY_OPTIONS = [
   { value: "6", label: "6 měsíců (do konce měsíce)" },
   { value: "12", label: "12 měsíců (do konce měsíce)" },
@@ -171,9 +176,9 @@ export function AdminObchod({
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastLeaving, setToastLeaving] = useState(false);
-  const [activeAmountSlot, setActiveAmountSlot] = useState<number | "custom" | null>(
-    null,
-  );
+  const [activeAmountSlot, setActiveAmountSlot] =
+    useState<ActiveAmountTarget | null>(null);
+  const supportsGolden = shopSupportsGoldenAmount(shopId);
   const draggingIndexRef = useRef<number | null>(null);
   const settingsRef = useRef(settings);
   const savedSettingsRef = useRef(savedSettings);
@@ -705,12 +710,12 @@ export function AdminObchod({
       <section className="admin-panel admin-shop-panel">
         <h2>Varianty na částku</h2>
         <p className="admin-section-lead">
-          Až {MAX_AMOUNT_SLOTS} pevné částky a varianta Vlastní. Cenu a náhled upravíte
-          v detailu varianty.
+          Klasické a zlaté částky jsou oddělené. Až {MAX_AMOUNT_SLOTS} pevných
+          částek + vlastní u každé sady.
         </p>
 
+        <h3 className="admin-subsection-title">Klasické částky</h3>
         {!hydrated ? <AdminSkeletonAmountGrid slots={5} /> : null}
-
         <div
           className="admin-amount-grid"
           hidden={!hydrated}
@@ -724,7 +729,7 @@ export function AdminObchod({
               <div className="admin-amount-slot-controls">
                 <div
                   className="admin-field-control is-locked has-suffix admin-amount-slot-input"
-                  aria-label={`Částka ${index + 1}`}
+                  aria-label={`Klasická částka ${index + 1}`}
                 >
                   <span className="admin-field-control-value">
                     {formatAmountDisplay(amount)}
@@ -734,8 +739,10 @@ export function AdminObchod({
                 <button
                   type="button"
                   className="admin-amount-slot-edit"
-                  aria-label={`Upravit částku ${index + 1}`}
-                  onClick={() => setActiveAmountSlot(index)}
+                  aria-label={`Upravit klasickou částku ${index + 1}`}
+                  onClick={() =>
+                    setActiveAmountSlot({ design: "classic", slot: index })
+                  }
                 >
                   <MaskIcon src="/icons/Edit.svg" />
                 </button>
@@ -745,20 +752,22 @@ export function AdminObchod({
 
           <div className="admin-amount-slot admin-amount-slot-custom">
             <div className="admin-amount-slot-head">
-              <span>Částka 5</span>
+              <span>Vlastní</span>
             </div>
             <div className="admin-amount-slot-controls">
               <div
                 className="admin-field-control is-locked admin-amount-slot-input"
-                aria-label="Vlastní částka"
+                aria-label="Vlastní klasická částka"
               >
                 <span className="admin-field-control-value">Vlastní</span>
               </div>
               <button
                 type="button"
                 className="admin-amount-slot-edit"
-                aria-label="Upravit vlastní částku"
-                onClick={() => setActiveAmountSlot("custom")}
+                aria-label="Upravit vlastní klasickou částku"
+                onClick={() =>
+                  setActiveAmountSlot({ design: "classic", slot: "custom" })
+                }
               >
                 <MaskIcon src="/icons/Edit.svg" />
               </button>
@@ -788,25 +797,174 @@ export function AdminObchod({
           </p>
         </div>
 
-        {shopSupportsGoldenAmount(shopId) ? (
-          <div className="admin-field" style={{ marginTop: 12 }}>
-            <span className="admin-field-label">Podmínky uplatnění (Zlatý univerzál)</span>
-            <textarea
-              className="admin-textarea-compact"
-              value={settings.amountPreviews.goldenCustomTerms ?? ""}
-              rows={2}
-              placeholder="Volitelné. Když vyplníte, nahradí výchozí zlaté podmínky na PDF."
-              onChange={(event) =>
-                setSettings((current) => ({
-                  ...current,
-                  amountPreviews: {
-                    ...current.amountPreviews,
-                    goldenCustomTerms: event.target.value,
-                  },
-                }))
-              }
-            />
-          </div>
+        {supportsGolden ? (
+          <>
+            <div
+              className="admin-toggle-block"
+              style={{ marginTop: 24, marginBottom: 8 }}
+            >
+              <div className="admin-toggle-head">
+                <div>
+                  <strong>Zlatý univerzál v nabídce shopu</strong>
+                  <p className="admin-field-hint" style={{ margin: "0.35rem 0 0" }}>
+                    Vypněte po Vánocích / konci limitované edice. Ruční vystavení u
+                    Bistra zůstává zakázané.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={
+                    settings.amountPreviews.goldenEnabled !== false
+                      ? "admin-switch is-on"
+                      : "admin-switch"
+                  }
+                  aria-pressed={settings.amountPreviews.goldenEnabled !== false}
+                  aria-label="Zlatý univerzál v nabídce shopu"
+                  onClick={() =>
+                    setSettings((current) => ({
+                      ...current,
+                      amountPreviews: {
+                        ...current.amountPreviews,
+                        goldenEnabled:
+                          current.amountPreviews.goldenEnabled === false,
+                      },
+                    }))
+                  }
+                >
+                  <span aria-hidden />
+                </button>
+              </div>
+            </div>
+
+            <h3 className="admin-subsection-title">Zlatý univerzál — částky</h3>
+            <div className="admin-amount-grid">
+              {(settings.goldenAmountSlots ?? settings.amountSlots).map(
+                (amount, index) => (
+                  <div
+                    key={`golden-slot-${index}`}
+                    className="admin-amount-slot"
+                  >
+                    <div className="admin-amount-slot-head">
+                      <span>Částka {index + 1}</span>
+                    </div>
+                    <div className="admin-amount-slot-controls">
+                      <div
+                        className="admin-field-control is-locked has-suffix admin-amount-slot-input"
+                        aria-label={`Zlatá částka ${index + 1}`}
+                      >
+                        <span className="admin-field-control-value">
+                          {formatAmountDisplay(amount)}
+                        </span>
+                        <span className="admin-field-control-suffix">Kč</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="admin-amount-slot-edit"
+                        aria-label={`Upravit zlatou částku ${index + 1}`}
+                        onClick={() =>
+                          setActiveAmountSlot({
+                            design: "golden",
+                            slot: index,
+                          })
+                        }
+                      >
+                        <MaskIcon src="/icons/Edit.svg" />
+                      </button>
+                    </div>
+                  </div>
+                ),
+              )}
+
+              <div className="admin-amount-slot admin-amount-slot-custom">
+                <div className="admin-amount-slot-head">
+                  <span>Vlastní</span>
+                  <span
+                    className={
+                      settings.amountPreviews.goldenCustomActive !== false
+                        ? "admin-status is-active"
+                        : "admin-status is-inactive"
+                    }
+                  >
+                    {settings.amountPreviews.goldenCustomActive !== false
+                      ? "V shopu"
+                      : "Skrytá"}
+                  </span>
+                </div>
+                <div className="admin-amount-slot-controls">
+                  <div
+                    className="admin-field-control is-locked admin-amount-slot-input"
+                    aria-label="Vlastní zlatá částka"
+                  >
+                    <span className="admin-field-control-value">Vlastní</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="admin-amount-slot-edit"
+                    aria-label="Upravit vlastní zlatou částku"
+                    onClick={() =>
+                      setActiveAmountSlot({
+                        design: "golden",
+                        slot: "custom",
+                      })
+                    }
+                  >
+                    <MaskIcon src="/icons/Edit.svg" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="admin-toggle-block" style={{ marginTop: 12 }}>
+              <div className="admin-toggle-head">
+                <strong>Vlastní částka u zlaťáku ve shopu</strong>
+                <button
+                  type="button"
+                  className={
+                    settings.amountPreviews.goldenCustomActive !== false
+                      ? "admin-switch is-on"
+                      : "admin-switch"
+                  }
+                  aria-pressed={
+                    settings.amountPreviews.goldenCustomActive !== false
+                  }
+                  aria-label="Vlastní částka u zlaťáku"
+                  onClick={() =>
+                    setSettings((current) => ({
+                      ...current,
+                      amountPreviews: {
+                        ...current.amountPreviews,
+                        goldenCustomActive:
+                          current.amountPreviews.goldenCustomActive === false,
+                      },
+                    }))
+                  }
+                >
+                  <span aria-hidden />
+                </button>
+              </div>
+            </div>
+
+            <div className="admin-field" style={{ marginTop: 12 }}>
+              <span className="admin-field-label">
+                Podmínky uplatnění (Zlatý univerzál)
+              </span>
+              <textarea
+                className="admin-textarea-compact"
+                value={settings.amountPreviews.goldenCustomTerms ?? ""}
+                rows={2}
+                placeholder="Volitelné. Když vyplníte, nahradí výchozí zlaté podmínky na PDF."
+                onChange={(event) =>
+                  setSettings((current) => ({
+                    ...current,
+                    amountPreviews: {
+                      ...current.amountPreviews,
+                      goldenCustomTerms: event.target.value,
+                    },
+                  }))
+                }
+              />
+            </div>
+          </>
         ) : null}
       </section>
 
@@ -1057,30 +1215,73 @@ export function AdminObchod({
       {activeAmountSlot !== null ? (
         <AdminAmountSettingsDrawer
           shopId={shopId}
-          slotKey={activeAmountSlot}
+          slotKey={
+            activeAmountSlot.slot === "custom"
+              ? "custom"
+              : activeAmountSlot.slot
+          }
           slotLabel={
-            activeAmountSlot === "custom"
-              ? "Vlastní částka"
-              : `Částka ${activeAmountSlot + 1}`
+            activeAmountSlot.design === "golden"
+              ? activeAmountSlot.slot === "custom"
+                ? "Zlatý · vlastní částka"
+                : `Zlatý · částka ${activeAmountSlot.slot + 1}`
+              : activeAmountSlot.slot === "custom"
+                ? "Vlastní částka"
+                : `Částka ${activeAmountSlot.slot + 1}`
           }
           amount={
-            activeAmountSlot === "custom"
+            activeAmountSlot.slot === "custom"
               ? null
-              : settings.amountSlots[activeAmountSlot]
+              : activeAmountSlot.design === "golden"
+                ? (settings.goldenAmountSlots?.[activeAmountSlot.slot] ??
+                  null)
+                : settings.amountSlots[activeAmountSlot.slot]
           }
           preview={
-            activeAmountSlot === "custom"
-              ? settings.amountPreviews.customPreview
-              : settings.amountPreviews.slotPreviews[activeAmountSlot]
+            activeAmountSlot.design === "golden"
+              ? settings.amountPreviews.goldenPreview
+              : activeAmountSlot.slot === "custom"
+                ? settings.amountPreviews.customPreview
+                : settings.amountPreviews.slotPreviews[activeAmountSlot.slot]
           }
           pdf={
-            activeAmountSlot === "custom"
-              ? settings.amountPreviews.customPdf ?? null
-              : settings.amountPreviews.slotPdfs?.[activeAmountSlot] ?? null
+            activeAmountSlot.design === "golden"
+              ? null
+              : activeAmountSlot.slot === "custom"
+                ? settings.amountPreviews.customPdf ?? null
+                : settings.amountPreviews.slotPdfs?.[activeAmountSlot.slot] ??
+                  null
           }
           onClose={() => setActiveAmountSlot(null)}
           onSave={({ amount, preview, pdf }) => {
-            if (activeAmountSlot === "custom") {
+            const target = activeAmountSlot;
+            if (target.design === "golden") {
+              setSettings((current) => {
+                const slots = [
+                  ...(current.goldenAmountSlots ??
+                    current.amountSlots.map(() => null)),
+                ];
+                if (target.slot !== "custom") {
+                  slots[target.slot] = amount;
+                }
+                return {
+                  ...current,
+                  goldenAmountSlots: slots,
+                  amountPreviews: {
+                    ...current.amountPreviews,
+                    goldenPreview: preview,
+                    goldenAmountSlots: slots,
+                    goldenCustomActive:
+                      target.slot === "custom"
+                        ? true
+                        : current.amountPreviews.goldenCustomActive,
+                  },
+                };
+              });
+              return;
+            }
+
+            if (target.slot === "custom") {
               setSettings((current) => ({
                 ...current,
                 amountPreviews: {
@@ -1096,18 +1297,18 @@ export function AdminObchod({
             setSettings((current) => ({
               ...current,
               amountSlots: current.amountSlots.map((slot, slotIndex) =>
-                slotIndex === activeAmountSlot ? amount : slot,
+                slotIndex === target.slot ? amount : slot,
               ),
               amountPreviews: {
                 ...current.amountPreviews,
                 slotPreviews: current.amountPreviews.slotPreviews.map(
                   (slotPreview, slotIndex) =>
-                    slotIndex === activeAmountSlot ? preview : slotPreview,
+                    slotIndex === target.slot ? preview : slotPreview,
                 ),
                 slotPdfs: (
                   current.amountPreviews.slotPdfs ?? [null, null, null, null]
                 ).map((slotPdf, slotIndex) =>
-                  slotIndex === activeAmountSlot ? pdf : slotPdf,
+                  slotIndex === target.slot ? pdf : slotPdf,
                 ),
                 slotActive: (
                   current.amountPreviews.slotActive ?? [true, true, true, true]

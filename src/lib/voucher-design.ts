@@ -15,6 +15,14 @@ export function shopSupportsGoldenAmount(shopId: string) {
   return shopId === "lss" || shopId === "bistrocentral";
 }
 
+/** Shop umí zlatý a edice není vypnutá v nastavení. */
+export function shopOffersGoldenAmount(
+  shopId: string,
+  goldenEnabled: boolean | null | undefined,
+) {
+  return shopSupportsGoldenAmount(shopId) && goldenEnabled !== false;
+}
+
 /**
  * Obchody, kde smí recepce vystavit Zlatý univerzál ručně v adminu.
  * Bistro Central: jen webový nákup, ne ruční vystavení.

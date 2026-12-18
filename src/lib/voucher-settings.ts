@@ -28,35 +28,64 @@ import {
   normalizeRedeemablePieces,
 } from "@/lib/voucher-redemption";
 import { normalizeCustomTermsText } from "@/lib/voucher-terms";
+import type { AmountVoucherDesign } from "@/lib/voucher-design";
 
 export type VoucherSettingsPayload = AdminVoucherSettings;
+
+function normalizeAmountSlotRow(
+  slots: unknown,
+  length = MAX_AMOUNT_SLOTS,
+): (number | null)[] {
+  const source = Array.isArray(slots) ? slots : [];
+  return Array.from({ length }, (_, index) => {
+    const value = source[index] as unknown;
+    if (value === null || value === undefined || value === "") return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? Math.max(0, parsed) : null;
+  });
+}
 
 export function normalizeVoucherSettings(
   input: Partial<AdminVoucherSettings> | null | undefined,
   shopId: string = "lss",
 ): AdminVoucherSettings {
   const fallback = createInitialVoucherSettings(shopId);
-  const amountSlots = Array.from({ length: MAX_AMOUNT_SLOTS }, (_, index) => {
-    const value = input?.amountSlots?.[index] as unknown;
-    if (value === null || value === undefined || value === "") return null;
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? Math.max(0, parsed) : null;
-  });
+  const amountSlots = normalizeAmountSlotRow(input?.amountSlots);
+  const previewRecord =
+    input?.amountPreviews && typeof input.amountPreviews === "object"
+      ? (input.amountPreviews as Partial<AmountPreviewSettings> &
+          Record<string, unknown>)
+      : null;
+  // Chybějící golden sloty = kopie klasiky (zpětná kompatibilita).
+  const goldenFromTop = Array.isArray(input?.goldenAmountSlots)
+    ? input.goldenAmountSlots
+    : null;
+  const goldenFromPreviews = Array.isArray(previewRecord?.goldenAmountSlots)
+    ? previewRecord.goldenAmountSlots
+    : null;
+  const goldenAmountSlots = goldenFromTop
+    ? normalizeAmountSlotRow(goldenFromTop)
+    : goldenFromPreviews
+      ? normalizeAmountSlotRow(goldenFromPreviews)
+      : [...amountSlots];
 
   const experiences = Array.isArray(input?.experiences)
     ? input.experiences.map(normalizeExperience)
     : fallback.experiences;
 
   const validityMonths = Number(input?.validityMonths);
+  const amountPreviews = normalizeAmountPreviews(
+    input?.amountPreviews,
+    amountSlots,
+    goldenAmountSlots,
+  );
   return {
     validityMonths: [6, 12, 24].includes(validityMonths)
       ? validityMonths
       : fallback.validityMonths,
     amountSlots,
-    amountPreviews: normalizeAmountPreviews(
-      input?.amountPreviews,
-      amountSlots,
-    ),
+    goldenAmountSlots,
+    amountPreviews,
     experiences,
     pickupFee: normalizeFee(input?.pickupFee, fallback.pickupFee),
     postShippingFee: normalizeFee(
@@ -125,9 +154,14 @@ function normalizePdfPlacement(value: unknown): VoucherPdfPlacement | null {
 function normalizeAmountPreviews(
   input: Partial<AmountPreviewSettings> | null | undefined,
   amountSlots: (number | null)[],
+  goldenAmountSlots: (number | null)[],
 ): AmountPreviewSettings {
   if (!input || typeof input !== "object") {
-    return createDefaultAmountPreviews(amountSlots);
+    const defaults = createDefaultAmountPreviews(amountSlots);
+    return {
+      ...defaults,
+      goldenAmountSlots: [...goldenAmountSlots],
+    };
   }
 
   const slotPreviews = Array.from({ length: MAX_AMOUNT_SLOTS }, (_, index) => {
@@ -152,6 +186,9 @@ function normalizeAmountPreviews(
     customPdf: normalizePdfPlacement(input.customPdf ?? null),
     slotActive,
     customActive: true,
+    goldenCustomActive: input.goldenCustomActive !== false,
+    goldenEnabled: input.goldenEnabled !== false,
+    goldenAmountSlots: [...goldenAmountSlots],
   };
 }
 
@@ -290,25 +327,43 @@ function normalizeCodePosition(
 
 export function settingsToAmountVouchers(
   settings: AdminVoucherSettings,
-  options?: { includeInactive?: boolean },
+  options?: { includeInactive?: boolean; design?: AmountVoucherDesign },
 ): AmountVoucher[] {
   const includeInactive = options?.includeInactive === true;
-  return settings.amountSlots
+  const design = options?.design === "golden" ? "golden" : "classic";
+  const slots =
+    design === "golden" ? settings.goldenAmountSlots : settings.amountSlots;
+  const prefix = design === "golden" ? "golden" : "amount";
+  return slots
     .map((amount, index) => {
       if (amount === null || amount === undefined) return null;
-      if (!includeInactive && settings.amountPreviews.slotActive[index] === false) {
+      if (
+        design === "classic" &&
+        !includeInactive &&
+        settings.amountPreviews.slotActive[index] === false
+      ) {
         return null;
       }
       return {
-        id: `amount-${amount}-${index}`,
+        id: `${prefix}-${amount}-${index}`,
         amount,
       };
     })
     .filter((item): item is AmountVoucher => item !== null);
 }
 
-export function isAmountCustomActive(settings: AdminVoucherSettings) {
+export function isAmountCustomActive(
+  settings: AdminVoucherSettings,
+  design: AmountVoucherDesign = "classic",
+) {
+  if (design === "golden") {
+    return settings.amountPreviews.goldenCustomActive !== false;
+  }
   return settings.amountPreviews.customActive !== false;
+}
+
+export function isGoldenAmountEnabled(settings: AdminVoucherSettings) {
+  return settings.amountPreviews.goldenEnabled !== false;
 }
 
 export function settingsToExperienceVouchers(
@@ -338,18 +393,22 @@ export function settingsToExperienceVouchers(
 export function isPurchasableAmount(
   settings: AdminVoucherSettings,
   amount: number,
+  design: AmountVoucherDesign = "classic",
 ): boolean {
-  const slotIndex = settings.amountSlots.findIndex(
+  if (design === "golden" && !isGoldenAmountEnabled(settings)) {
+    return false;
+  }
+  const slots =
+    design === "golden" ? settings.goldenAmountSlots : settings.amountSlots;
+  const slotIndex = slots.findIndex(
     (slot) => slot !== null && slot === amount,
   );
-  if (
-    slotIndex >= 0 &&
-    settings.amountPreviews.slotActive[slotIndex] !== false
-  ) {
-    return true;
+  if (slotIndex >= 0) {
+    if (design === "golden") return true;
+    if (settings.amountPreviews.slotActive[slotIndex] !== false) return true;
   }
   // Vlastní částka může zahrnout i hodnoty vypnutých slotů.
-  return isAmountCustomActive(settings);
+  return isAmountCustomActive(settings, design);
 }
 
 /** Ověří, že zážitková varianta je aktivní ve veřejném shopu. */

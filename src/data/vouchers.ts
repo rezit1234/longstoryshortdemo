@@ -34,8 +34,17 @@ export type AmountPreviewSettings = {
   customPdf: VoucherPdfPlacement | null;
   /** Zapnutí pevných částek ve widgetu (délka = počet slotů). */
   slotActive: boolean[];
-  /** Zapnutí vlastní částky ve widgetu. */
+  /** Zapnutí vlastní částky ve widgetu (klasika). */
   customActive: boolean;
+  /** Zapnutí vlastní částky u Zlatého univerzálu. */
+  goldenCustomActive: boolean;
+  /** Zlatý univerzál v nabídce shopu (vánoční edice — lze vypnout). */
+  goldenEnabled: boolean;
+  /**
+   * Pevné částky Zlatého univerzálu (uložené v amount_previews JSON,
+   * bez nového DB sloupce).
+   */
+  goldenAmountSlots?: (number | null)[];
 };
 
 export const AMOUNT_PREVIEW_DIR = "/poukazycastkanahled";
@@ -85,6 +94,9 @@ export function createDefaultAmountPreviews(
     customPdf: null,
     slotActive: [true, true, true, true],
     customActive: true,
+    goldenCustomActive: true,
+    goldenEnabled: true,
+    goldenAmountSlots: Array.from({ length: 4 }, () => null),
   };
 }
 
