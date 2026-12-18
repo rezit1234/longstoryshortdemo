@@ -48,3 +48,22 @@ export function amountServiceTitle(
 export function amountDesignLabel(design: AmountVoucherDesign) {
   return design === "golden" ? "Zlatý" : "Klasický";
 }
+
+/**
+ * Krátký shop text „kde platí“ — pořadí míst podle obchodu (vlastní web první).
+ */
+export function amountValidityBlurb(
+  shopId: string,
+  design: AmountVoucherDesign = "classic",
+) {
+  if (design === "golden") {
+    if (shopId === "bistrocentral") {
+      return "Limitovaná edice. Poukaz lze uplatnit v Bistro Central, v Culinary Academy a v Long Story Short (Hostel, Café, Eatery & Bakery).";
+    }
+    return "Limitovaná edice. Poukaz lze uplatnit v Culinary Academy, v Long Story Short (Hostel, Café, Eatery & Bakery) a v Bistro Central.";
+  }
+  if (shopId === "bistrocentral") {
+    return "Poukaz lze uplatnit v Bistro Central a v Long Story Short (Hostel, Café, Eatery & Bakery).";
+  }
+  return "Poukaz lze uplatnit v Long Story Short (Hostel, Café, Eatery & Bakery) a v Bistro Central.";
+}

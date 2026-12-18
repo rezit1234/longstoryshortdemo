@@ -38,6 +38,7 @@ import {
   settingsToExperienceVouchers,
 } from "@/lib/voucher-settings";
 import {
+  amountValidityBlurb,
   shopSupportsGoldenAmount,
   type AmountVoucherDesign,
 } from "@/lib/voucher-design";
@@ -1322,6 +1323,7 @@ export function VoucherShop({ shopId = "lss" }: { shopId?: ShopId } = {}) {
                 />
               ) : hasAmounts ? (
                 <AmountPanel
+                  shopId={shopId}
                   vouchers={amountVouchers}
                   selectedAmount={selectedAmount}
                   amountLabel={brand.amountLabel}
@@ -2433,6 +2435,7 @@ function CheckoutPanel({
 }
 
 function AmountPanel({
+  shopId,
   vouchers,
   selectedAmount,
   amountLabel,
@@ -2443,6 +2446,7 @@ function AmountPanel({
   onSelect,
   onBuy,
 }: {
+  shopId: string;
   vouchers: AmountVoucher[];
   selectedAmount: number;
   amountLabel: string;
@@ -2582,7 +2586,7 @@ function AmountPanel({
 
       {showDesignPicker ? (
         <div className="amount-design-picker">
-          <p className="panel-lead">Vyberte vzhled poukazu</p>
+          <p className="panel-lead">Vyberte typ poukazu</p>
           <div
             className={
               design === "golden"
@@ -2590,7 +2594,7 @@ function AmountPanel({
                 : "checkout-choice-tabs amount-design-tabs is-classic"
             }
             role="tablist"
-            aria-label="Vzhled poukazu"
+            aria-label="Typ poukazu"
           >
             <span className="checkout-choice-tabs-indicator" aria-hidden />
             <button
@@ -2615,7 +2619,14 @@ function AmountPanel({
         </div>
       ) : null}
 
-      <p className="panel-lead">Vyberte hodnotu poukazu</p>
+      <p className="amount-validity-blurb">
+        {amountValidityBlurb(
+          shopId,
+          showDesignPicker ? design : "classic",
+        )}
+      </p>
+
+      <p className="panel-lead">Vyberte hodnotu</p>
 
       <div className="amount-chip-scroller-wrap">
         <div
