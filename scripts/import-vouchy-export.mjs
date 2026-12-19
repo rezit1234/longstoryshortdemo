@@ -3,6 +3,7 @@
  *
  *   node --env-file=.env.local scripts/import-vouchy-export.mjs --dry-run
  *   node --env-file=.env.local scripts/import-vouchy-export.mjs --wipe-and-import
+ *   node --env-file=.env.local scripts/import-vouchy-export.mjs --import-missing
  *
  * Volitelně: --file "C:/path/to/export.xlsx"
  */
@@ -23,15 +24,16 @@ const BATCH_SIZE = 500;
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
 const wipeAndImport = args.includes("--wipe-and-import");
+const importMissing = args.includes("--import-missing");
 const fileArgIdx = args.indexOf("--file");
 const FILE =
   fileArgIdx >= 0 && args[fileArgIdx + 1]
     ? path.resolve(args[fileArgIdx + 1])
     : DEFAULT_FILE;
 
-if (!dryRun && !wipeAndImport) {
+if (!dryRun && !wipeAndImport && !importMissing) {
   console.error(
-    "Zadej --dry-run nebo --wipe-and-import (případně oboje: nejdřív report, pak import).",
+    "Zadej --dry-run, --wipe-and-import nebo --import-missing.",
   );
   process.exit(1);
 }
@@ -202,14 +204,14 @@ function productNameFor(itemKind, typeRaw, amount) {
   return `Dárkový poukaz ${Math.round(amount)} Kč`;
 }
 
-function endOfYear(y) {
-  return `${y}-12-31`;
-}
-
-function addMonthsIso(iso, months) {
+/** Platnost: N měsíců od nákupu, vždy k poslednímu dni daného měsíce. */
+function endOfMonthAfterMonths(iso, months = 12) {
   const d = new Date(iso);
-  d.setUTCMonth(d.getUTCMonth() + months);
-  return d.toISOString().slice(0, 10);
+  const totalMonths = d.getUTCMonth() + months;
+  const year = d.getUTCFullYear() + Math.floor(totalMonths / 12);
+  const monthIndex = ((totalMonths % 12) + 12) % 12;
+  const end = new Date(Date.UTC(year, monthIndex + 1, 0));
+  return end.toISOString().slice(0, 10);
 }
 
 function parseRemainingFromNotes(notes) {
@@ -337,7 +339,8 @@ const SHEETS = [
     dateCol: 9,
     yearByRow: [
       { from: 4, to: 746, year: 2022 },
-      { from: 747, to: 965, year: 2023 },
+      // Řádek 966 = "UŽ NEZAPISUJ", ale pár kódů za ním v jiných listech chybí → bereme jako 2023.
+      { from: 747, to: 2000, year: 2023 },
     ],
   },
   {
@@ -349,11 +352,15 @@ const SHEETS = [
     yearHint: null,
     codeCol: 1,
     amountCol: 3,
+    // U starých řádků je v c3 popis (částka + poznámka) — bereme i jako message.
+    notesCol: 3,
     dateCol: 5,
     redeemedCol: 9,
     // Starý recepční list je nečitelný — bez loose fallbacků (žádné LEGACYR / dnešní datum).
     loose: false,
     yearByRow: [
+      // Řádky 1–352: nejstarší recepce 2018–2020 (částka často v poznámce).
+      { from: 1, to: 352, year: 2019 },
       { from: 353, to: 1219, year: 2022 },
       { from: 1218, to: 1507, year: 2023 },
     ],
@@ -406,16 +413,8 @@ function buildRow(cfg, parsed) {
     date?.iso ??
     new Date(Date.UTC(purchaseYear, 0, 1, 12)).toISOString();
 
-  let validUntil;
-  if (cfg.validityYear) {
-    validUntil = endOfYear(cfg.validityYear);
-  } else if (purchaseYear) {
-    validUntil = endOfYear(purchaseYear);
-  } else if (date?.y) {
-    validUntil = endOfYear(date.y);
-  } else {
-    validUntil = addMonthsIso(purchasedAt, 12);
-  }
+  // Stejné pravidlo jako shop/admin: +12 měsíců ke konci měsíce (ne konec kalendářního roku).
+  const validUntil = endOfMonthAfterMonths(purchasedAt, 12);
 
   const redeemedText = cellText(redeemedRaw).trim();
   const redeemedDate = redeemedRaw
@@ -537,6 +536,14 @@ async function parseExcel() {
       let amount = cellNum(row.getCell(cfg.amountCol).value);
       let dateRaw = row.getCell(cfg.dateCol).value;
 
+      // "79864 psala jsem na voucher…" / "84733 (psala jsem…)" → vytáhni leading kód
+      if (!looksLikeCode(code)) {
+        const lead = code.match(/^([A-Z]{0,4}\d{3,8})\b/i);
+        if (lead && looksLikeCode(lead[1])) {
+          code = lead[1];
+        }
+      }
+
       if (cfg.loose) {
         if (!looksLikeCode(code)) {
           const fromText = cellNum(row.getCell(3).value);
@@ -559,7 +566,28 @@ async function parseExcel() {
       }
 
       rawRows += 1;
-      const date = parseOrderDate(dateRaw, sectionHint ?? cfg.yearHint);
+      // yearByRow jako hint pro data typu "30.4." bez roku
+      const yearHint =
+        yearFromRow(cfg, r, null, sectionHint) ??
+        sectionHint ??
+        cfg.yearHint;
+      let date = parseOrderDate(dateRaw, yearHint);
+      // Staré recepční řádky: datum často jen v textu poznámky (amountCol).
+      if (!date && cfg.expiredSheet) {
+        const noteBlob = cellText(row.getCell(cfg.amountCol).value);
+        date = parseOrderDate(noteBlob, yearHint);
+        if (!date) {
+          const y = noteBlob.match(/(20\d{2})/);
+          if (y) {
+            date = {
+              y: Number(y[1]),
+              m: 1,
+              d: 1,
+              iso: new Date(Date.UTC(Number(y[1]), 0, 1, 12)).toISOString(),
+            };
+          }
+        }
+      }
       const purchaseYear = yearFromRow(cfg, r, date, sectionHint);
 
       const built = buildRow(cfg, {
@@ -676,10 +704,43 @@ async function insertBatches(admin, rows, hasImportSource) {
   return inserted;
 }
 
+async function fetchAllNormalizedCodes(admin) {
+  const codes = new Set();
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const to = from + pageSize - 1;
+    const { data, error } = await admin
+      .from("sold_vouchers")
+      .select("code_normalized")
+      .range(from, to);
+    if (error) throw error;
+    if (!data?.length) break;
+    for (const row of data) codes.add(row.code_normalized);
+    if (data.length < pageSize) break;
+  }
+  return codes;
+}
+
+function isAlreadyInDb(codeNormalized, existing) {
+  if (existing.has(codeNormalized)) return true;
+  // Recepční čísla zadaná v novém systému jako BCC{n}
+  if (/^\d{3,6}$/.test(codeNormalized) && existing.has(`BCC${codeNormalized}`)) {
+    return true;
+  }
+  return false;
+}
+
 async function main() {
   console.log("=== Import Vouchy Excel ===");
   console.log(`Soubor: ${FILE}`);
-  console.log(`Režim: ${dryRun ? "dry-run" : ""}${dryRun && wipeAndImport ? " + " : ""}${wipeAndImport ? "wipe-and-import" : ""}`);
+  const mode = [
+    dryRun ? "dry-run" : null,
+    wipeAndImport ? "wipe-and-import" : null,
+    importMissing ? "import-missing" : null,
+  ]
+    .filter(Boolean)
+    .join(" + ");
+  console.log(`Režim: ${mode}`);
   console.log("");
 
   const { byCode, skips, sheetCounts, rawRows, dupSkipped } = await parseExcel();
@@ -690,9 +751,25 @@ async function main() {
   console.log(`Surové řádky (po filtru částky/kódu): ${rawRows}`);
   console.log(`Unikátní kódy k importu: ${summary.count}`);
   console.log(`Duplicity přeskočené (nižší priorita listu): ${dupSkipped}`);
-  console.log(`Skip log (ukázka max 30): ${Math.min(30, skips.length)} / ${skips.length}`);
-  for (const s of skips.slice(0, 30)) {
+  const skipReasons = {};
+  for (const s of skips) {
+    skipReasons[s.reason] = (skipReasons[s.reason] || 0) + 1;
+  }
+  console.log("Skip důvody:", skipReasons);
+  const dumpAll = process.env.DUMP_ALL_SKIPS === "1";
+  const skipSample = dumpAll ? skips : skips.slice(0, 30);
+  console.log(
+    `Skip log${dumpAll ? "" : " (ukázka max 30)"}: ${skipSample.length} / ${skips.length}`,
+  );
+  for (const s of skipSample) {
     console.log(`  - ${s.sheet} r${s.row ?? "?"}: ${s.reason}${s.code ? ` (${s.code})` : ""}`);
+  }
+  const missingDate = skips.filter((s) => s.reason === "missing_purchase_date");
+  if (missingDate.length) {
+    console.log(`\nmissing_purchase_date (${missingDate.length}):`);
+    for (const s of missingDate) {
+      console.log(`  - ${s.sheet} r${s.row}: ${s.code}`);
+    }
   }
   console.log("");
   console.log("Podle listu (přijaté po dedupe priority):");
@@ -721,8 +798,8 @@ async function main() {
     );
   }
 
-  if (!wipeAndImport) {
-    console.log("\nDry-run hotov. Pro ostrý import: --wipe-and-import");
+  if (!wipeAndImport && !importMissing) {
+    console.log("\nDry-run hotov. Pro doplnění chybějících: --import-missing");
     return;
   }
 
@@ -738,6 +815,43 @@ async function main() {
   });
 
   const hasImportSource = await ensureImportSourceColumn(admin);
+
+  if (importMissing) {
+    console.log("\nNačítám existující kódy z DB…");
+    const existing = await fetchAllNormalizedCodes(admin);
+    console.log(`V DB celkem kódů: ${existing.size}`);
+
+    const missing = rows.filter((r) => !isAlreadyInDb(r.code_normalized, existing));
+    const already = rows.length - missing.length;
+
+    console.log(`Už v DB (excel ∩ db): ${already}`);
+    console.log(`Chybí → doplním: ${missing.length}`);
+
+    const bySheet = {};
+    for (const r of missing) {
+      const s = r._meta?.sheet || "?";
+      bySheet[s] = (bySheet[s] || 0) + 1;
+    }
+    console.log("Chybějící podle listu:", bySheet);
+    for (const r of missing.slice(0, 50)) {
+      console.log(
+        `  ${r._meta.sheet}: ${r.code} → ${r.code_normalized} | ${r.shop_id} | ${r.status} | ${r.unit_price_czk} Kč | ${r.buyer_name}`,
+      );
+    }
+    if (missing.length > 50) console.log(`  … a dalších ${missing.length - 50}`);
+
+    if (missing.length === 0) {
+      console.log("\nKompletní — nic nechybí.");
+      return;
+    }
+
+    console.log("\nVkládám chybějící…");
+    const inserted = await insertBatches(admin, missing, hasImportSource);
+    console.log(
+      `\nHotovo. Doplněno ${inserted} poukazů (import_source=${hasImportSource ? IMPORT_SOURCE : "n/a"}). Native řádky nedotčeny.`,
+    );
+    return;
+  }
 
   await wipeTestData(admin);
   console.log("Vkládám legacy řádky…");
