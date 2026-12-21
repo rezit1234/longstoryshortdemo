@@ -4,8 +4,8 @@ import {
   type VatBreakdownPart,
 } from "@/lib/voucher-vat";
 
-/** Sazba DPH pro dopravu / dárkové balení (potvrdit s klientem). */
-export const SHIPPING_VAT_RATE = 21;
+/** Sazba DPH pro poštovné a balné (dle klienta 0 %). */
+export const SHIPPING_VAT_RATE = 0;
 
 export type InvoiceLineItem = {
   title: string;
@@ -68,11 +68,8 @@ function splitGrossByRate(gross: number, rate: number): VatBreakdownPart {
   };
 }
 
-export function shippingFeeLabel(deliveryMethod?: string | null) {
-  const method = String(deliveryMethod || "").trim().toLowerCase();
-  if (method === "post") return "Doprava / dárkové balení";
-  if (method === "pickup") return "Dárkové balení (vyzvednutí)";
-  return "Doprava / balení";
+export function shippingFeeLabel(_deliveryMethod?: string | null) {
+  return "Poštovné a balné";
 }
 
 function rateLabel(rate: number) {
