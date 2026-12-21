@@ -66,10 +66,6 @@ export async function regenerateInvoicePdfForSoldVoucher(params: {
   const productName = String(voucher.product_name || "Dárkový poukaz");
   const buyerName = String(voucher.buyer_name || "Zákazník");
   const deliveryMethod = String(voucher.delivery_method || "email");
-  const existingNumber = asTrimmed(voucher.invoice_number);
-  if (!existingNumber) {
-    throw new Error("Daňový doklad ještě nebyl vystaven.");
-  }
 
   const orderId =
     typeof voucher.order_id === "string" && voucher.order_id.trim()
@@ -84,6 +80,7 @@ export async function regenerateInvoicePdfForSoldVoucher(params: {
   let paidAt: string | null = null;
   let orderBuyerName = buyerName;
   let orderInvoice: OrderInvoicePayload | null = null;
+  let existingNumber = asTrimmed(voucher.invoice_number);
 
   if (orderId) {
     const { data: order, error: orderError } = await admin
@@ -108,7 +105,15 @@ export async function regenerateInvoicePdfForSoldVoucher(params: {
       if (order.invoice && typeof order.invoice === "object") {
         orderInvoice = order.invoice as OrderInvoicePayload;
       }
+      // Číslo dokladu často sedí jen na objednávce (nepropsané na sold_vouchers).
+      if (!existingNumber) {
+        existingNumber = asTrimmed(order.invoice_number);
+      }
     }
+  }
+
+  if (!existingNumber) {
+    throw new Error("Daňový doklad ještě nebyl vystaven.");
   }
 
   const invoicePayload: OrderInvoicePayload = {
