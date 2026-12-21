@@ -216,12 +216,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     paddingVertical: 3,
   },
+  recapSeparator: {
+    height: 1,
+    backgroundColor: "#222",
+    marginTop: 4,
+    marginBottom: 4,
+  },
   recapTotal: {
     flexDirection: "row",
-    paddingTop: 4,
-    marginTop: 2,
-    borderTopWidth: 1,
-    borderTopColor: "#222",
   },
   recapLabel: { width: "40%", fontSize: 8 },
   recapNum: { width: "20%", fontSize: 8, textAlign: "right" },
@@ -552,6 +554,7 @@ export function InvoicePdfDocument({ data }: { data: InvoicePdfData }) {
                 </Text>
               </View>
             ))}
+            <View style={styles.recapSeparator} />
             <View style={styles.recapTotal}>
               <Text style={[styles.recapLabel, { fontWeight: "bold" }]}>
                 CELKEM CZK
