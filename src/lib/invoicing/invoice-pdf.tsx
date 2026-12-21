@@ -306,14 +306,6 @@ function formatDate(dateStr: string): string {
   return `${day}. ${month}. ${year}`;
 }
 
-function formatMoney(amount: number): string {
-  const formatted = new Intl.NumberFormat("cs-CZ", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
-  return `${formatted} Kč`;
-}
-
 function formatMoneyPlain(amount: number): string {
   return new Intl.NumberFormat("cs-CZ", {
     minimumFractionDigits: 2,
