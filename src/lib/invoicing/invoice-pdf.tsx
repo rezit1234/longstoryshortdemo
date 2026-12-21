@@ -58,7 +58,7 @@ export type InvoicePdfData = {
 const styles = StyleSheet.create({
   page: {
     paddingTop: 48,
-    paddingBottom: 48,
+    paddingBottom: 72,
     paddingHorizontal: 40,
     fontSize: 9,
     fontFamily: PDF_FONT_FAMILY,
@@ -282,19 +282,19 @@ const styles = StyleSheet.create({
     marginTop: 6,
     letterSpacing: 0.5,
   },
-  footerNote: {
-    marginTop: 28,
+  pageFooter: {
+    position: "absolute",
+    left: 40,
+    right: 40,
+    bottom: 36,
     paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: "#ddd",
+  },
+  footerNote: {
     fontSize: 9,
     color: "#666",
     textAlign: "center",
-  },
-  thanks: {
-    marginTop: 16,
-    fontSize: 9,
-    color: "#666",
   },
 });
 
@@ -598,10 +598,10 @@ export function InvoicePdfDocument({ data }: { data: InvoicePdfData }) {
           </View>
         </View>
 
-        <Text style={styles.thanks}>Děkujeme za návštěvu</Text>
-
         {data.footerNote ? (
-          <Text style={styles.footerNote}>{data.footerNote}</Text>
+          <View style={styles.pageFooter} fixed>
+            <Text style={styles.footerNote}>{data.footerNote}</Text>
+          </View>
         ) : null}
       </Page>
     </Document>
