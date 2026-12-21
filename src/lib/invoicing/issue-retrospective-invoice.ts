@@ -7,10 +7,12 @@ import {
   issueInvoicePdf,
   type OrderInvoicePayload,
 } from "@/lib/invoicing/issue-invoice-for-order";
+import { regenerateInvoicePdfForSoldVoucher } from "@/lib/invoicing/regenerate-invoice-for-voucher";
 import {
   formatPaymentMethodLabel,
   isManualPaymentMethod,
 } from "@/lib/voucher-payment-method";
+import { parseVatBreakdown } from "@/lib/voucher-vat";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 function asShopId(value: string): ShopId {
@@ -111,8 +113,7 @@ export type RetrospectiveInvoiceResult = {
 
 /**
  * Vystaví (nebo znovu odešle) daňový doklad k existujícímu poukazu.
- * - S objednávkou: doklad na celou objednávku (idempotentní).
- * - Bez objednávky: doklad jen k tomuto poukazu.
+ * Při znovuodeslání vždy přegeneruje PDF s aktuálním rozpisem DPH.
  */
 export async function issueRetrospectiveInvoiceForSoldVoucher(params: {
   code: string;
@@ -125,7 +126,7 @@ export async function issueRetrospectiveInvoiceForSoldVoucher(params: {
   const { data: voucher, error: voucherError } = await admin
     .from("sold_vouchers")
     .select(
-      "id, code, shop_id, product_name, unit_price_czk, shipping_fee_share_czk, buyer_name, buyer_email, valid_until, order_id, payment_method, payment_method_note, invoice_number, invoice_pdf_url, delivery_method",
+      "id, code, shop_id, product_name, item_kind, unit_price_czk, shipping_fee_share_czk, buyer_name, buyer_email, valid_until, order_id, payment_method, payment_method_note, invoice_number, invoice_pdf_url, delivery_method, vat_breakdown",
     )
     .eq("code_normalized", code)
     .maybeSingle();
@@ -137,14 +138,8 @@ export async function issueRetrospectiveInvoiceForSoldVoucher(params: {
   const productName = String(voucher.product_name || "Dárkový poukaz");
   const buyerName = String(voucher.buyer_name || "Zákazník");
   const validUntil = formatValidUntil(String(voucher.valid_until || ""));
-
-  let invoiceNumber = "";
-  let pdfUrl = "";
-  let pdfBytes: Buffer | null = null;
-  let created = false;
-  let orderNumber: string | undefined;
-  let quantity = 1;
-  let needsNewInvoice = true;
+  const deliveryMethod = String(voucher.delivery_method || "email");
+  const vatParts = parseVatBreakdown(voucher.vat_breakdown);
 
   const orderId =
     typeof voucher.order_id === "string" && voucher.order_id.trim()
@@ -157,18 +152,25 @@ export async function issueRetrospectiveInvoiceForSoldVoucher(params: {
     total_czk: number | null;
     shipping_fee_czk: number | null;
     quantity: number | null;
+    unit_price_czk: number | null;
     invoice_number: string | null;
     invoice_pdf_url: string | null;
     paid_at: string | null;
     buyer: { name?: string } | null;
   };
+
   let order: OrderRow | null = null;
+  let orderNumber: string | undefined;
+  let quantity = 1;
+  let hasExistingInvoice = Boolean(
+    asTrimmed(voucher.invoice_number) && asTrimmed(voucher.invoice_pdf_url),
+  );
 
   if (orderId) {
     const { data, error: orderError } = await admin
       .from("voucher_orders")
       .select(
-        "id, order_number, total_czk, shipping_fee_czk, quantity, invoice_number, invoice_pdf_url, paid_at, buyer",
+        "id, order_number, total_czk, shipping_fee_czk, quantity, unit_price_czk, invoice_number, invoice_pdf_url, paid_at, buyer",
       )
       .eq("id", orderId)
       .maybeSingle();
@@ -177,49 +179,73 @@ export async function issueRetrospectiveInvoiceForSoldVoucher(params: {
     order = data as OrderRow;
     orderNumber = String(order.order_number || "");
     quantity = Math.max(1, Number(order.quantity) || 1);
-
     if (order.invoice_number && order.invoice_pdf_url) {
-      invoiceNumber = String(order.invoice_number);
-      pdfUrl = String(order.invoice_pdf_url);
-      pdfBytes = await downloadPdfBytes(admin, pdfUrl);
-      if (!pdfBytes) {
-        throw new Error("Existující daňový doklad se nepodařilo načíst.");
-      }
-      needsNewInvoice = false;
-    }
-  } else {
-    const existingNumber = asTrimmed(voucher.invoice_number);
-    const existingUrl = asTrimmed(voucher.invoice_pdf_url);
-    if (existingNumber && existingUrl) {
-      invoiceNumber = existingNumber;
-      pdfUrl = existingUrl;
-      pdfBytes = await downloadPdfBytes(admin, pdfUrl);
-      if (!pdfBytes) {
-        throw new Error("Existující daňový doklad se nepodařilo načíst.");
-      }
-      needsNewInvoice = false;
+      hasExistingInvoice = true;
     }
   }
 
-  const invoice = needsNewInvoice
-    ? validateInvoicePayload(params.invoice)
-    : {
-        ...params.invoice,
-        email:
-          asTrimmed(params.invoice.email) ||
-          asTrimmed(voucher.buyer_email) ||
-          "",
-      };
+  let invoiceNumber = "";
+  let pdfUrl = "";
+  let pdfBytes: Buffer | null = null;
+  let created = false;
 
-  if (!isValidEmail(asTrimmed(invoice.email))) {
-    throw new Error("Zadejte platný e-mail pro daňový doklad.");
+  if (hasExistingInvoice) {
+    // Znovuodeslání: vždy nový PDF se stejným číslem.
+    const emailOnly = {
+      ...params.invoice,
+      email:
+        asTrimmed(params.invoice.email) ||
+        asTrimmed(voucher.buyer_email) ||
+        "",
+    };
+    if (!isValidEmail(asTrimmed(emailOnly.email))) {
+      throw new Error("Zadejte platný e-mail pro daňový doklad.");
+    }
+    const regenerated = await regenerateInvoicePdfForSoldVoucher({
+      code,
+      invoice: emailOnly,
+    });
+    invoiceNumber = regenerated.invoiceNumber;
+    pdfUrl = regenerated.pdfUrl;
+    pdfBytes = regenerated.pdfBytes;
+    orderNumber = regenerated.orderNumber || orderNumber;
+    created = false;
+
+    await sendVoucherEmail({
+      shopId: regenerated.shopId,
+      to: asTrimmed(emailOnly.email),
+      buyerName: regenerated.buyerName,
+      productName: regenerated.productName,
+      code: regenerated.code,
+      validUntil: formatValidUntil(regenerated.validUntilRaw),
+      orderNumber,
+      deliveryMethod: regenerated.deliveryMethod,
+      purpose: "invoice_only",
+      attachments: [
+        {
+          filename: `faktura-${invoiceNumber}.pdf`,
+          content: pdfBytes,
+        },
+      ],
+    });
+
+    return {
+      invoiceNumber,
+      pdfUrl,
+      emailTo: asTrimmed(emailOnly.email),
+      created: false,
+    };
   }
+
+  const invoice = validateInvoicePayload(params.invoice);
   const emailTo = asTrimmed(invoice.email);
 
-  if (needsNewInvoice && orderId && order) {
+  if (orderId && order) {
     const totalCzk =
       Number(order.total_czk) || Number(voucher.unit_price_czk) || 0;
     const shippingFeeCzk = Number(order.shipping_fee_czk) || 0;
+    const unitPriceCzk =
+      Number(order.unit_price_czk) || Number(voucher.unit_price_czk) || 0;
     const issued = await issueInvoiceForPaidOrder({
       orderId,
       orderNumber: orderNumber || code,
@@ -231,6 +257,10 @@ export async function issueRetrospectiveInvoiceForSoldVoucher(params: {
       buyerName: asTrimmed(order.buyer?.name) || buyerName,
       invoice,
       paidAt: order.paid_at ? String(order.paid_at) : null,
+      unitPriceCzk,
+      itemKind: voucher.item_kind,
+      vatParts,
+      deliveryMethod,
     });
     invoiceNumber = issued.invoiceNumber;
     pdfUrl = issued.pdfUrl;
@@ -239,6 +269,18 @@ export async function issueRetrospectiveInvoiceForSoldVoucher(params: {
 
     if (!pdfBytes && pdfUrl) {
       pdfBytes = await downloadPdfBytes(admin, pdfUrl);
+    }
+
+    // Pokud už doklad existoval na orderu (race), přegeneruj nový vzor.
+    if (issued.skipped && asTrimmed(order.invoice_number)) {
+      const regenerated = await regenerateInvoicePdfForSoldVoucher({
+        code,
+        invoice,
+      });
+      invoiceNumber = regenerated.invoiceNumber;
+      pdfUrl = regenerated.pdfUrl;
+      pdfBytes = regenerated.pdfBytes;
+      created = false;
     }
 
     await admin
@@ -257,7 +299,7 @@ export async function issueRetrospectiveInvoiceForSoldVoucher(params: {
         updated_at: new Date().toISOString(),
       })
       .eq("order_id", orderId);
-  } else if (needsNewInvoice) {
+  } else {
     const unit = Number(voucher.unit_price_czk) || 0;
     const shipping = Number(voucher.shipping_fee_share_czk) || 0;
     const paymentLabel =
@@ -278,6 +320,11 @@ export async function issueRetrospectiveInvoiceForSoldVoucher(params: {
       paymentMethodLabel: paymentLabel,
       footerNote: `Tato faktura byla vystavena dodatečně k poukazu ${code}. Platba: ${paymentLabel}.`,
       issuedAt: new Date(),
+      unitPriceCzk: unit,
+      itemKind: voucher.item_kind,
+      vatParts,
+      vatBreakdownRaw: voucher.vat_breakdown,
+      deliveryMethod,
     });
     invoiceNumber = issued.invoiceNumber;
     pdfUrl = issued.pdfUrl;
@@ -299,7 +346,6 @@ export async function issueRetrospectiveInvoiceForSoldVoucher(params: {
     throw new Error("PDF daňového dokladu není k dispozici.");
   }
 
-  // Propsat číslo dokladu i na poukaz (přehled v adminu).
   if (
     invoiceNumber &&
     pdfUrl &&
@@ -324,7 +370,7 @@ export async function issueRetrospectiveInvoiceForSoldVoucher(params: {
     code: String(voucher.code),
     validUntil,
     orderNumber,
-    deliveryMethod: String(voucher.delivery_method || "email"),
+    deliveryMethod,
     purpose: "invoice_only",
     attachments: [
       {

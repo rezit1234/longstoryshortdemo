@@ -9,6 +9,8 @@ import {
 } from "@react-pdf/renderer";
 import { PDF_FONT_FAMILY } from "./register-pdf-fonts";
 import { invoiceNumberToVariableSymbol } from "./invoice-number";
+import type { InvoiceLineItem, InvoiceVatRecapRow } from "./invoice-lines";
+import { buildInvoiceLines } from "./invoice-lines";
 
 /**
  * Data pro PDF fakturu.
@@ -18,8 +20,17 @@ export type InvoicePdfData = {
   invoiceNumber: string;
   issueDate: string;
   dueDate: string;
-  description: string;
-  amount: number;
+  /** @deprecated Použij `lines` — zůstává pro fallback. */
+  description?: string;
+  /** @deprecated Celková částka — odvozuje se z lines. */
+  amount?: number;
+  lines?: InvoiceLineItem[];
+  recap?: InvoiceVatRecapRow[];
+  totalExVatCzk?: number;
+  totalVatCzk?: number;
+  totalWithVatCzk?: number;
+  /** Uhrazeno (typicky = total u online/ruční platby). */
+  paidCzk?: number;
   issuerName: string;
   issuerAddress: string;
   issuerIco: string;
@@ -48,7 +59,7 @@ const styles = StyleSheet.create({
   page: {
     paddingTop: 48,
     paddingBottom: 48,
-    paddingHorizontal: 52,
+    paddingHorizontal: 40,
     fontSize: 9,
     fontFamily: PDF_FONT_FAMILY,
     color: "#222",
@@ -96,7 +107,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     gap: 40,
-    marginBottom: 48,
+    marginBottom: 28,
   },
   column: {
     width: "46%",
@@ -145,60 +156,122 @@ const styles = StyleSheet.create({
     fontSize: 9,
     textAlign: "left",
   },
-  itemsSection: {
-    marginBottom: 24,
+  itemsIntro: {
+    fontSize: 9,
+    color: "#444",
+    marginBottom: 8,
   },
-  itemsHeaderLine: {
+  itemsSection: {
+    marginBottom: 16,
+  },
+  tableHeader: {
+    flexDirection: "row",
     borderBottomWidth: 1,
     borderBottomColor: "#222",
     paddingBottom: 4,
+    marginBottom: 2,
   },
-  itemsHeader: {
-    fontSize: 7.5,
-    color: "#888",
-    letterSpacing: 1,
-    textAlign: "right",
-  },
-  itemRow: {
+  tableRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    minHeight: 36,
+    alignItems: "flex-start",
     borderBottomWidth: 1,
-    borderBottomColor: "#222",
+    borderBottomColor: "#ddd",
+    paddingVertical: 6,
   },
-  itemDescription: {
-    fontSize: 10,
-    width: "68%",
+  th: {
+    fontSize: 6.5,
+    color: "#666",
+    letterSpacing: 0.3,
+    textTransform: "uppercase",
   },
-  itemAmount: {
-    fontSize: 10,
-    width: "30%",
-    textAlign: "right",
+  td: {
+    fontSize: 8,
   },
-  footerRow: {
+  colTitle: { width: "28%" },
+  colUnit: { width: "14%", textAlign: "right" },
+  colQty: { width: "8%", textAlign: "right" },
+  colEx: { width: "14%", textAlign: "right" },
+  colRate: { width: "8%", textAlign: "right" },
+  colVat: { width: "12%", textAlign: "right" },
+  colInc: { width: "16%", textAlign: "right" },
+  summaryRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginTop: 8,
+    marginTop: 12,
+    gap: 16,
   },
-  totalBlock: {
-    alignItems: "flex-end",
+  recapBlock: {
+    flex: 1,
   },
-  totalLine: {
-    width: 120,
-    borderBottomWidth: 2,
+  recapTitle: {
+    fontSize: 7.5,
+    color: "#888",
+    letterSpacing: 1,
+    marginBottom: 6,
+  },
+  recapHeader: {
+    flexDirection: "row",
+    borderBottomWidth: 1,
     borderBottomColor: "#222",
-    marginBottom: 8,
+    paddingBottom: 3,
+    marginBottom: 2,
   },
-  totalAmount: {
-    fontSize: 16,
+  recapRow: {
+    flexDirection: "row",
+    paddingVertical: 3,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eee",
+  },
+  recapTotal: {
+    flexDirection: "row",
+    paddingTop: 4,
+    marginTop: 2,
+    borderTopWidth: 1,
+    borderTopColor: "#222",
+  },
+  recapLabel: { width: "40%", fontSize: 8 },
+  recapNum: { width: "20%", fontSize: 8, textAlign: "right" },
+  totalsBlock: {
+    width: 180,
+    backgroundColor: "#f3f6fa",
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  totalsRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 4,
+  },
+  totalsLabel: {
+    fontSize: 9,
+    color: "#444",
+  },
+  totalsValue: {
+    fontSize: 9,
+    textAlign: "right",
+  },
+  totalsDueRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 4,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: "#c5d0dc",
+  },
+  totalsDueLabel: {
+    fontSize: 10,
+    fontWeight: "bold",
+  },
+  totalsDueValue: {
+    fontSize: 11,
     fontWeight: "bold",
     textAlign: "right",
   },
   qrBlock: {
     alignItems: "center",
     width: 110,
+    marginTop: 12,
   },
   qrImage: {
     width: 96,
@@ -211,13 +284,18 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   footerNote: {
-    marginTop: 32,
+    marginTop: 28,
     paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: "#ddd",
     fontSize: 9,
     color: "#666",
     textAlign: "center",
+  },
+  thanks: {
+    marginTop: 16,
+    fontSize: 9,
+    color: "#666",
   },
 });
 
@@ -235,6 +313,20 @@ function formatMoney(amount: number): string {
     maximumFractionDigits: 2,
   }).format(amount);
   return `${formatted} Kč`;
+}
+
+function formatMoneyPlain(amount: number): string {
+  return new Intl.NumberFormat("cs-CZ", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
+}
+
+function formatRate(rate: number): string {
+  if (rate <= 0) return "0";
+  return Number.isInteger(rate)
+    ? String(rate)
+    : String(Math.round(rate * 100) / 100);
 }
 
 function splitAddress(address: string): {
@@ -316,8 +408,34 @@ function PartyDetails({
   );
 }
 
+function resolveLines(data: InvoicePdfData) {
+  if (data.lines && data.lines.length > 0) {
+    return {
+      lines: data.lines,
+      recap: data.recap ?? [],
+      totalExVatCzk: data.totalExVatCzk ?? 0,
+      totalVatCzk: data.totalVatCzk ?? 0,
+      totalWithVatCzk:
+        data.totalWithVatCzk ??
+        data.lines.reduce((sum, line) => sum + line.amountWithVatCzk, 0),
+    };
+  }
+
+  const fallback = buildInvoiceLines({
+    productName: data.description || "Dárkový poukaz",
+    unitPriceCzk: data.amount ?? 0,
+    quantity: 1,
+    itemKind: "amount",
+  });
+  return fallback;
+}
+
 export function InvoicePdfDocument({ data }: { data: InvoicePdfData }) {
   const variableSymbol = invoiceNumberToVariableSymbol(data.invoiceNumber);
+  const resolved = resolveLines(data);
+  const paidCzk =
+    data.paidCzk != null ? data.paidCzk : resolved.totalWithVatCzk;
+  const dueCzk = Math.max(0, resolved.totalWithVatCzk - paidCzk);
 
   return (
     <Document>
@@ -384,30 +502,114 @@ export function InvoicePdfDocument({ data }: { data: InvoicePdfData }) {
           />
         </View>
 
+        <Text style={styles.itemsIntro}>
+          Fakturuji Vám za následující položky:
+        </Text>
+
         <View style={styles.itemsSection}>
-          <View style={styles.itemsHeaderLine}>
-            <Text style={styles.itemsHeader}>CENA</Text>
+          <View style={styles.tableHeader}>
+            <Text style={[styles.th, styles.colTitle]}>
+              Dodané zboží / služby
+            </Text>
+            <Text style={[styles.th, styles.colUnit]}>Cena ks</Text>
+            <Text style={[styles.th, styles.colQty]}>Počet</Text>
+            <Text style={[styles.th, styles.colEx]}>Bez DPH</Text>
+            <Text style={[styles.th, styles.colRate]}>DPH %</Text>
+            <Text style={[styles.th, styles.colVat]}>DPH</Text>
+            <Text style={[styles.th, styles.colInc]}>Včetně DPH</Text>
           </View>
-          <View style={styles.itemRow}>
-            <Text style={styles.itemDescription}>{data.description}</Text>
-            <Text style={styles.itemAmount}>{formatMoney(data.amount)}</Text>
+          {resolved.lines.map((line, index) => (
+            <View
+              key={`${line.title}-${line.rate}-${index}`}
+              style={styles.tableRow}
+            >
+              <Text style={[styles.td, styles.colTitle]}>{line.title}</Text>
+              <Text style={[styles.td, styles.colUnit]}>
+                {formatMoneyPlain(line.unitPriceWithVatCzk)}
+              </Text>
+              <Text style={[styles.td, styles.colQty]}>{line.quantity}</Text>
+              <Text style={[styles.td, styles.colEx]}>
+                {formatMoneyPlain(line.amountExVatCzk)}
+              </Text>
+              <Text style={[styles.td, styles.colRate]}>
+                {formatRate(line.rate)}
+              </Text>
+              <Text style={[styles.td, styles.colVat]}>
+                {formatMoneyPlain(line.vatAmountCzk)}
+              </Text>
+              <Text style={[styles.td, styles.colInc]}>
+                {formatMoneyPlain(line.amountWithVatCzk)}
+              </Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.summaryRow}>
+          <View style={styles.recapBlock}>
+            <Text style={styles.recapTitle}>REKAPITULACE DPH</Text>
+            <View style={styles.recapHeader}>
+              <Text style={[styles.th, styles.recapLabel]} />
+              <Text style={[styles.th, styles.recapNum]}>Základ</Text>
+              <Text style={[styles.th, styles.recapNum]}>DPH</Text>
+              <Text style={[styles.th, styles.recapNum]}>Včetně DPH</Text>
+            </View>
+            {resolved.recap.map((row) => (
+              <View key={`recap-${row.rate}`} style={styles.recapRow}>
+                <Text style={styles.recapLabel}>{row.label}</Text>
+                <Text style={styles.recapNum}>
+                  {formatMoneyPlain(row.amountExVatCzk)}
+                </Text>
+                <Text style={styles.recapNum}>
+                  {formatMoneyPlain(row.vatAmountCzk)}
+                </Text>
+                <Text style={styles.recapNum}>
+                  {formatMoneyPlain(row.amountWithVatCzk)}
+                </Text>
+              </View>
+            ))}
+            <View style={styles.recapTotal}>
+              <Text style={[styles.recapLabel, { fontWeight: "bold" }]}>
+                CELKEM CZK
+              </Text>
+              <Text style={[styles.recapNum, { fontWeight: "bold" }]}>
+                {formatMoneyPlain(resolved.totalExVatCzk)}
+              </Text>
+              <Text style={[styles.recapNum, { fontWeight: "bold" }]}>
+                {formatMoneyPlain(resolved.totalVatCzk)}
+              </Text>
+              <Text style={[styles.recapNum, { fontWeight: "bold" }]}>
+                {formatMoneyPlain(resolved.totalWithVatCzk)}
+              </Text>
+            </View>
+            {data.qrCodeDataUrl ? (
+              <View style={styles.qrBlock}>
+                <Image src={data.qrCodeDataUrl} style={styles.qrImage} />
+                <Text style={styles.qrLabel}>QR Platba</Text>
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.totalsBlock}>
+            <View style={styles.totalsRow}>
+              <Text style={styles.totalsLabel}>CELKEM</Text>
+              <Text style={styles.totalsValue}>
+                {formatMoneyPlain(resolved.totalWithVatCzk)}
+              </Text>
+            </View>
+            <View style={styles.totalsRow}>
+              <Text style={styles.totalsLabel}>− UHRAZENO</Text>
+              <Text style={styles.totalsValue}>
+                −{formatMoneyPlain(paidCzk)}
+              </Text>
+            </View>
+            <View style={styles.totalsDueRow}>
+              <Text style={styles.totalsDueLabel}>= K ÚHRADĚ</Text>
+              <Text style={styles.totalsDueValue}>{formatMoney(dueCzk)}</Text>
+            </View>
           </View>
         </View>
 
-        <View style={styles.footerRow}>
-          {data.qrCodeDataUrl ? (
-            <View style={styles.qrBlock}>
-              <Image src={data.qrCodeDataUrl} style={styles.qrImage} />
-              <Text style={styles.qrLabel}>QR Platba</Text>
-            </View>
-          ) : (
-            <View />
-          )}
-          <View style={styles.totalBlock}>
-            <View style={styles.totalLine} />
-            <Text style={styles.totalAmount}>{formatMoney(data.amount)}</Text>
-          </View>
-        </View>
+        <Text style={styles.thanks}>Děkujeme za návštěvu</Text>
 
         {data.footerNote ? (
           <Text style={styles.footerNote}>{data.footerNote}</Text>

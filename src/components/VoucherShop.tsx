@@ -2490,7 +2490,9 @@ function AmountPanel({
   onSelect: (amount: number) => void;
   onBuy: (amount: number, design: AmountVoucherDesign) => void;
 }) {
-  const [design, setDesign] = useState<AmountVoucherDesign>("classic");
+  const [design, setDesign] = useState<AmountVoucherDesign>(
+    showDesignPicker ? "golden" : "classic",
+  );
   const vouchers =
     showDesignPicker && design === "golden" ? goldenVouchers : classicVouchers;
   const showCustom =
@@ -2639,26 +2641,14 @@ function AmountPanel({
           <p className="panel-lead">Vyberte typ poukazu</p>
           <div
             className={
-              design === "golden"
-                ? "checkout-choice-tabs amount-design-tabs is-golden"
-                : "checkout-choice-tabs amount-design-tabs is-classic"
+              design === "classic"
+                ? "checkout-choice-tabs amount-design-tabs is-classic"
+                : "checkout-choice-tabs amount-design-tabs is-golden"
             }
             role="tablist"
             aria-label="Typ poukazu"
           >
             <span className="checkout-choice-tabs-indicator" aria-hidden />
-            <button
-              type="button"
-              role="tab"
-              aria-selected={design === "classic"}
-              className={design === "classic" ? "is-active" : undefined}
-              onClick={() => {
-                setDesign("classic");
-                setIsCustom(false);
-              }}
-            >
-              Klasický
-            </button>
             <button
               type="button"
               role="tab"
@@ -2670,6 +2660,18 @@ function AmountPanel({
               }}
             >
               Zlatý univerzál
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={design === "classic"}
+              className={design === "classic" ? "is-active" : undefined}
+              onClick={() => {
+                setDesign("classic");
+                setIsCustom(false);
+              }}
+            >
+              Klasický
             </button>
           </div>
           <p className="amount-validity-blurb">

@@ -515,6 +515,16 @@ export async function fulfillPaidOrder(orderId: string) {
   let invoiceNumber: string | null = null;
   if (typed.invoice && typeof typed.invoice === "object") {
     try {
+      const invoiceVatParts =
+        typed.item_kind === "amount"
+          ? buildAmountVatBreakdown(typed.unit_price_czk)
+          : experience
+            ? buildVatBreakdownFromSettings(
+                experience.vat,
+                typed.unit_price_czk,
+                { catalogPrice: experience.price },
+              )
+            : null;
       const issued = await issueInvoiceForPaidOrder({
         orderId: typed.id,
         orderNumber: typed.order_number,
@@ -526,6 +536,10 @@ export async function fulfillPaidOrder(orderId: string) {
         buyerName,
         invoice: typed.invoice,
         paidAt: typed.paid_at,
+        unitPriceCzk: typed.unit_price_czk,
+        itemKind: typed.item_kind,
+        vatParts: invoiceVatParts,
+        deliveryMethod,
       });
       invoiceNumber = issued.invoiceNumber;
       if (issued.pdfBytes) {

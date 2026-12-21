@@ -1,7 +1,9 @@
 import type { ShopId } from "@/data/admin-voucher-settings";
 import { fetchAresCompanyByIco } from "@/lib/ares";
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { VatBreakdownPart } from "@/lib/voucher-vat";
 import { generateInvoicePdfBuffer } from "./generate-invoice-pdf";
+import { buildInvoiceLines } from "./invoice-lines";
 import { getNextInvoiceNumber } from "./invoice-number";
 
 export type OrderInvoicePayload = {
@@ -30,6 +32,10 @@ type IssueInvoiceInput = {
   buyerName: string;
   invoice: OrderInvoicePayload;
   paidAt?: string | null;
+  unitPriceCzk?: number;
+  itemKind?: "amount" | "experience" | string | null;
+  vatParts?: VatBreakdownPart[] | null;
+  deliveryMethod?: string | null;
 };
 
 export type IssueInvoicePdfInput = {
@@ -44,6 +50,11 @@ export type IssueInvoicePdfInput = {
   footerNote: string;
   issuedAt?: Date;
   existingInvoiceNumber?: string | null;
+  unitPriceCzk?: number;
+  itemKind?: "amount" | "experience" | string | null;
+  vatParts?: VatBreakdownPart[] | null;
+  vatBreakdownRaw?: unknown;
+  deliveryMethod?: string | null;
 };
 
 function asTrimmed(value: unknown) {
@@ -122,21 +133,6 @@ async function enrichCompanyInvoiceFromAres(
   }
 }
 
-function invoiceDescription(params: {
-  productName: string;
-  quantity: number;
-  shippingFeeCzk: number;
-}) {
-  const base =
-    params.quantity > 1
-      ? `${params.productName} × ${params.quantity}`
-      : params.productName;
-  if (params.shippingFeeCzk > 0) {
-    return `${base} + doprava`;
-  }
-  return base;
-}
-
 function createInvoicePdfPath(shopId: ShopId, invoiceNumber: string) {
   const safe = invoiceNumber.replace(/[^\w.-]+/g, "_");
   const id =
@@ -153,6 +149,15 @@ export async function issueInvoicePdf(input: IssueInvoicePdfInput) {
   const issueDate = toDateOnly(issuedAt);
   const quantity = input.quantity ?? 1;
   const shippingFeeCzk = input.shippingFeeCzk ?? 0;
+  const unitPriceCzk =
+    input.unitPriceCzk != null
+      ? Number(input.unitPriceCzk)
+      : Math.max(
+          0,
+          Math.round(
+            (Number(input.totalCzk) || 0) - (Number(shippingFeeCzk) || 0),
+          ) / Math.max(1, quantity),
+        );
 
   const invoiceNumber =
     input.existingInvoiceNumber && String(input.existingInvoiceNumber).trim()
@@ -161,10 +166,15 @@ export async function issueInvoicePdf(input: IssueInvoicePdfInput) {
 
   const invoice = await enrichCompanyInvoiceFromAres(input.invoice);
   const customer = customerFromInvoice(invoice, input.buyerName);
-  const description = invoiceDescription({
+  const built = buildInvoiceLines({
     productName: input.productName,
     quantity,
+    unitPriceCzk,
+    vatParts: input.vatParts,
+    vatBreakdownRaw: input.vatBreakdownRaw,
+    itemKind: input.itemKind,
     shippingFeeCzk,
+    deliveryMethod: input.deliveryMethod,
   });
 
   const pdfBytes = await generateInvoicePdfBuffer({
@@ -173,8 +183,14 @@ export async function issueInvoicePdf(input: IssueInvoicePdfInput) {
     issueDate,
     dueDate: issueDate,
     dueDateLabel: "Datum úhrady",
-    description,
-    amount: input.totalCzk,
+    description: input.productName,
+    amount: built.totalWithVatCzk,
+    lines: built.lines,
+    recap: built.recap,
+    totalExVatCzk: built.totalExVatCzk,
+    totalVatCzk: built.totalVatCzk,
+    totalWithVatCzk: built.totalWithVatCzk,
+    paidCzk: built.totalWithVatCzk,
     customerName: customer.name,
     customerIco: customer.ico,
     customerDic: customer.dic,
@@ -249,6 +265,10 @@ export async function issueInvoiceForPaidOrder(input: IssueInvoiceInput) {
     existingInvoiceNumber: existing?.invoice_number
       ? String(existing.invoice_number)
       : null,
+    unitPriceCzk: input.unitPriceCzk,
+    itemKind: input.itemKind,
+    vatParts: input.vatParts,
+    deliveryMethod: input.deliveryMethod,
   });
 
   const { error: updateError } = await admin

@@ -370,7 +370,8 @@ button {
   color: var(--muted);
 }
 
-.amount-design-tabs.is-golden .checkout-choice-tabs-indicator {
+/* Zlatý je vlevo (default), klasika vpravo. */
+.amount-design-tabs.is-classic .checkout-choice-tabs-indicator {
   transform: translateX(calc(100% + 0.4rem));
 }
 

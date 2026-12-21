@@ -48,7 +48,7 @@ export async function POST(
       created: result.created,
       message: result.created
         ? `Daňový doklad ${result.invoiceNumber} byl vystaven a odeslán na ${result.emailTo}.`
-        : `Existující daňový doklad ${result.invoiceNumber} byl odeslán na ${result.emailTo}.`,
+        : `Daňový doklad ${result.invoiceNumber} (aktualizovaný rozpis DPH) byl odeslán na ${result.emailTo}.`,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

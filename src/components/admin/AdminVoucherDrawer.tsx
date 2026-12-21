@@ -1445,10 +1445,10 @@ function AdminVoucherDrawerPanel({
                   {hasExistingInvoice ? (
                     <>
                       <span>{voucher.invoiceNumber}</span>
-                      {voucher.invoicePdfUrl ? (
+                      {hasExistingInvoice ? (
                         <a
                           className="admin-voucher-drawer-pdf-link"
-                          href={voucher.invoicePdfUrl}
+                          href={`/api/admin/sold-vouchers/${encodeURIComponent(voucher.code)}/invoice-pdf`}
                           target="_blank"
                           rel="noreferrer"
                         >
