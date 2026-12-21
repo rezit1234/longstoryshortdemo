@@ -156,11 +156,6 @@ const styles = StyleSheet.create({
     fontSize: 9,
     textAlign: "left",
   },
-  itemsIntro: {
-    fontSize: 9,
-    color: "#444",
-    marginBottom: 8,
-  },
   itemsSection: {
     marginBottom: 16,
   },
@@ -233,38 +228,42 @@ const styles = StyleSheet.create({
   recapLabel: { width: "40%", fontSize: 8 },
   recapNum: { width: "20%", fontSize: 8, textAlign: "right" },
   totalsBlock: {
-    width: 180,
+    width: 190,
     backgroundColor: "#f3f6fa",
     paddingVertical: 8,
     paddingHorizontal: 10,
   },
   totalsRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: 4,
   },
   totalsLabel: {
+    width: "48%",
     fontSize: 9,
     color: "#444",
   },
   totalsValue: {
+    width: "52%",
     fontSize: 9,
     textAlign: "right",
   },
   totalsDueRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
+    alignItems: "center",
     marginTop: 4,
     paddingTop: 6,
     borderTopWidth: 1,
     borderTopColor: "#c5d0dc",
   },
   totalsDueLabel: {
+    width: "48%",
     fontSize: 10,
     fontWeight: "bold",
   },
   totalsDueValue: {
-    fontSize: 11,
+    width: "52%",
+    fontSize: 10,
     fontWeight: "bold",
     textAlign: "right",
   },
@@ -502,10 +501,6 @@ export function InvoicePdfDocument({ data }: { data: InvoicePdfData }) {
           />
         </View>
 
-        <Text style={styles.itemsIntro}>
-          Fakturuji Vám za následující položky:
-        </Text>
-
         <View style={styles.itemsSection}>
           <View style={styles.tableHeader}>
             <Text style={[styles.th, styles.colTitle]}>
@@ -593,18 +588,20 @@ export function InvoicePdfDocument({ data }: { data: InvoicePdfData }) {
             <View style={styles.totalsRow}>
               <Text style={styles.totalsLabel}>CELKEM</Text>
               <Text style={styles.totalsValue}>
-                {formatMoneyPlain(resolved.totalWithVatCzk)}
+                {formatMoneyPlain(resolved.totalWithVatCzk)} Kč
               </Text>
             </View>
             <View style={styles.totalsRow}>
               <Text style={styles.totalsLabel}>− UHRAZENO</Text>
               <Text style={styles.totalsValue}>
-                −{formatMoneyPlain(paidCzk)}
+                −{formatMoneyPlain(paidCzk)} Kč
               </Text>
             </View>
             <View style={styles.totalsDueRow}>
               <Text style={styles.totalsDueLabel}>= K ÚHRADĚ</Text>
-              <Text style={styles.totalsDueValue}>{formatMoney(dueCzk)}</Text>
+              <Text style={styles.totalsDueValue}>
+                {formatMoneyPlain(dueCzk)} Kč
+              </Text>
             </View>
           </View>
         </View>
