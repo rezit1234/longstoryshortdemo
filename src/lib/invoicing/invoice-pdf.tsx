@@ -215,8 +215,6 @@ const styles = StyleSheet.create({
   recapRow: {
     flexDirection: "row",
     paddingVertical: 3,
-    borderBottomWidth: 1,
-    borderBottomColor: "#eee",
   },
   recapTotal: {
     flexDirection: "row",
