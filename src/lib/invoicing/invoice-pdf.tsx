@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
   recapNum: { width: "20%", fontSize: 8, textAlign: "right" },
   totalsBlock: {
     width: 190,
-    backgroundColor: "#f3f6fa",
+    backgroundColor: "#f0f0f0",
     paddingVertical: 8,
     paddingHorizontal: 10,
   },
